@@ -2,9 +2,11 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
 const app = fs.readFileSync('dist/app.js','utf8');
 const bootstrap = app.slice(0, app.indexOf('let session = storage.active'));
-function boot(entries) {
+function boot(entries, id='ghibli') {
   const data = new Map(entries);
   const context = vm.createContext({
+    CollectionCatalog: require('../dist/collections.js'),
+    activeCollection: {id,creatorWord:id==='english'?'author':'director',imageWord:id==='english'?'cover':'poster',singular:id==='english'?'book':'film'},
     films: Array.from({length:10},()=>({})),
     UmapLayout: require('../dist/umap-layout.js'),
     localStorage: { getItem:key=>data.get(key) ?? null, removeItem:key=>data.delete(key) }
@@ -39,4 +41,16 @@ test('fresh group sessions survive reloads and never restore pairwise answers', 
   assert.equal(session.weights.title,30);
   assert.equal(session.weights.visual,40);
   assert.equal(session.weights.clip,50);
+});
+
+test('book sessions are isolated from Ghibli maps and do not reset them',()=>{
+ const movies={active:'participant:kate',sessions:{'participant:kate':{name:'kate',view:'map',magnets:[],answers:{}}}};
+ const books={active:'participant:kate',sessions:{'participant:kate':{name:'kate',view:'groups',magnets:[{id:'book-theme',label:'power',ratings:Array(10).fill(70)}],answers:{}}}};
+ const entries=[['art-axes-film-sessions-v3',JSON.stringify(movies)],['art-axes-english-sessions-v1',JSON.stringify(books)],['art-axes-film-sessions-v2','legacy']];
+ const b=boot(entries,'english');
+ assert.equal(b.restored.sessions['participant:kate'].magnets[0].label,'power');
+ assert.equal(b.data.get('art-axes-film-sessions-v3'),JSON.stringify(movies));
+ assert.equal(b.data.has('art-axes-film-sessions-v2'),true);
+ const f=boot(entries);
+ assert.equal(f.restored.sessions['participant:kate'].magnets.length,0);
 });

@@ -1,4 +1,4 @@
-const mediaData = {
+let mediaData = {
   "filmTitles": [
     "My Neighbor Totoro",
     "Spirited Away",

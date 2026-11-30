@@ -1,4 +1,4 @@
-const synopsisData = {
+let synopsisData = {
   "model": "Xenova/all-MiniLM-L6-v2",
   "method": "mean pooling, L2 normalization, cosine similarity clamped to [0, 1]",
   "inputs": [

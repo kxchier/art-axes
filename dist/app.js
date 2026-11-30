@@ -3,14 +3,15 @@ const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
 // Group-based sessions start fresh; never migrate pairwise participant evidence.
-const STORAGE_KEY = 'art-axes-film-sessions-v3';
+const STORAGE_KEY = CollectionCatalog.storageKey(activeCollection.id);
+const itemCreator = item => item.author || item.director;
 const sources = [
-  ['personal', 'personal label meaning', 'similar labels combine into shared theme magnets. each movie is pulled toward its themes.'],
-  ['metadata', 'factual metadata', 'shared director + release-year proximity.'],
+  ['personal', 'personal label meaning', `similar labels combine into shared theme magnets. each ${activeCollection.singular} is pulled toward its themes.`],
+  ['metadata', 'factual metadata', `shared ${activeCollection.creatorWord} + ${activeCollection.id === 'english' ? 'first-publication' : 'release'}-year proximity.`],
   ['synopsis', 'synopsis similarity', 'meaning of the short plot summaries (MiniLM).'],
-  ['title', 'title similarity', 'meaning of the words in the film titles (MiniLM).'],
-  ['visual', 'poster appearance', 'colors and composition of the poster artwork.'],
-  ['clip', 'poster meaning · CLIP', 'learned image features: subjects, scenes and concepts in the posters.']
+  ['title', 'title similarity', 'meaning of the words in the titles (MiniLM).'],
+  ['visual', `${activeCollection.imageWord} appearance`, `colors and composition of the ${activeCollection.imageWord} artwork.`],
+  ['clip', `${activeCollection.imageWord} meaning · CLIP`, `learned image features: subjects, scenes and concepts in the ${activeCollection.imageWord}s.`]
 ];
 
 // Round-robin ordering visits all ten films in every round, without repeating a pair.
@@ -31,7 +32,7 @@ const blankSession = name => ({
 let storage = { active: '', sessions: {} };
 let storageAvailable = true;
 try {
-  localStorage.removeItem('art-axes-film-sessions-v2');
+  if (activeCollection.id === 'ghibli') localStorage.removeItem('art-axes-film-sessions-v2');
   const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
   if (saved && typeof saved.sessions === 'object' && saved.sessions) {
     const sessions = {};
@@ -306,7 +307,7 @@ function relationships() { return []; }
 function reviewedCount() { return Object.keys(session.answers).length; }
 function poster(index, className = '') {
   const film = films[index];
-  return `<img class="${className}" src="${film.poster}" alt="${escapeHTML(film.title)} poster" draggable="false">`;
+  return `<img class="${className}" src="${film.poster}" alt="${escapeHTML(film.title)} ${activeCollection.imageWord}" draggable="false">`;
 }
 function render() {
   const relating = !!session && session.view === 'pairs' && session.cursor < pairs.length;
@@ -327,11 +328,11 @@ function render() {
     return;
   }
   $('personButton').textContent = session.name;
-  $('phase').textContent = session.view === 'map' ? `${session.name}’s map` : `${session.name} / relating films`;
-  $('progressText').textContent = storageAvailable && session.view === 'map' ? `${session.magnets.length} personal magnets · Ghibli / ${films.length} films` : storageAvailable ? `${reviewedCount()} / 45 pairs visited · ${relationships().length} connections` : 'storage unavailable / saved for this visit only';
+  $('phase').textContent = session.view === 'map' ? `${session.name}’s map` : `${session.name} / relating ${activeCollection.plural}`;
+  $('progressText').textContent = storageAvailable && session.view === 'map' ? `${session.magnets.length} personal magnets · ${activeCollection.shortName} / ${films.length} ${activeCollection.plural}` : storageAvailable ? `${reviewedCount()} / 45 pairs visited · ${relationships().length} connections` : 'storage unavailable / saved for this visit only';
   if (session.view === 'groups') {
     $('phase').textContent = '01 / label groups → 02 / rank within groups → 03 / explore';
-    $('progressText').textContent = `${session.magnets.length} personal magnets · Ghibli / 10 films`;
+    $('progressText').textContent = `${session.magnets.length} personal magnets · ${activeCollection.shortName} / ${films.length} ${activeCollection.plural}`;
   }
   refreshPersonalProfiles();
   if (session.view === 'map') renderMapView();
@@ -344,7 +345,7 @@ function renderPair() {
   const answer = session.answers[pairKey(a, b)];
   $('pairNumber').textContent = `pair ${String(session.cursor + 1).padStart(2, '0')} / 45`;
   $('previousPair').disabled = session.cursor === 0;
-  $('pairFilms').innerHTML = [a, b].map((i, side) => `${side ? '<span class="pair-bridge" aria-hidden="true">↔</span>' : ''}<article class="pair-film">${poster(i)}<h3>${escapeHTML(films[i].title)}</h3><p>${films[i].year} / ${escapeHTML(films[i].director)}</p></article>`).join('');
+  $('pairFilms').innerHTML = [a, b].map((i, side) => `${side ? '<span class="pair-bridge" aria-hidden="true">↔</span>' : ''}<article class="pair-film">${poster(i)}<h3>${escapeHTML(films[i].title)}</h3><p>${films[i].year} / ${escapeHTML(itemCreator(films[i]))}</p></article>`).join('');
   $('relationship').value = answer?.label || '';
   $('savePair').textContent = answer?.label ? 'update & next →' : 'save & next →';
   $('skipPair').textContent = answer?.label ? 'keep & next' : 'skip this pair';
@@ -442,7 +443,7 @@ function evidence(a, b) {
     personalDetails: personalEvidence(a, b),
     label: '',
     skipped: false,
-    metadata: ((films[a].director === films[b].director ? 1 : 0) + Math.max(0, 1 - Math.abs(films[a].year - films[b].year) / 30)) / 2,
+    metadata: ((itemCreator(films[a]) === itemCreator(films[b]) ? 1 : 0) + Math.max(0, 1 - Math.abs(films[a].year - films[b].year) / activeCollection.yearRange)) / 2,
     synopsis: synopsisData.scores[a][b],
     title: mediaData.sources.title.scores[a][b],
     visual: mediaData.sources.visual.scores[a][b],
@@ -484,7 +485,7 @@ function renderMapView() {
   $('connectionCount').textContent = relations.length;
   $('contributions').innerHTML = relations.length ? relations.map(r => `<button class="relation" data-pair="${r.a},${r.b}"><b>${escapeHTML(r.label)}</b><small>${escapeHTML(films[r.a].title)} ↔ ${escapeHTML(films[r.b].title)}</small></button>`).join('') : '<p class="small-note">no personal connections yet. you can add them whenever you like.</p>';
   $('modelStatus').textContent = labelStatus;
-  $('pairSelect').innerHTML = '<option value="">choose two films…</option>' + pairs.map(([a, b]) => `<option value="${a},${b}">${escapeHTML(films[a].title)} ↔ ${escapeHTML(films[b].title)}</option>`).join('');
+  $('pairSelect').innerHTML = `<option value="">choose two ${activeCollection.plural}…</option>` + pairs.map(([a, b]) => `<option value="${a},${b}">${escapeHTML(films[a].title)} ↔ ${escapeHTML(films[b].title)}</option>`).join('');
   drawMap();
   if (!viewInitialized) { fitMapView(); viewInitialized = true; }
 }
@@ -519,9 +520,9 @@ function drawMap(animate = false) {
   const offsets = mapPositions.map((p, i) => {
     const q = mapAnchors[i];
     if (Math.hypot((p.x-q.x)*unitX, (p.y-q.y)*unitY) < 2) return '';
-    return `<g class="poster-offset"><title>Semantic position of ${escapeHTML(films[i].title)}; poster moved to avoid overlap</title><line x1="${p.x*unitX}" y1="${p.y*unitY}" x2="${q.x*unitX}" y2="${q.y*unitY}"/><circle cx="${q.x*unitX}" cy="${q.y*unitY}" r="3"/></g>`;
+    return `<g class="poster-offset"><title>Semantic position of ${escapeHTML(films[i].title)}; ${activeCollection.imageWord} moved to avoid overlap</title><line x1="${p.x*unitX}" y1="${p.y*unitY}" x2="${q.x*unitX}" y2="${q.y*unitY}"/><circle cx="${q.x*unitX}" cy="${q.y*unitY}" r="3"/></g>`;
   }).join('');
-  $('mapWorld').innerHTML = `<svg viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="none" aria-label="Film connections">${lines}${offsets}</svg>` + films.map((film, i) => `<button class="node" data-film="${i}" style="left:${mapPositions[i].x}%;top:${mapPositions[i].y}%" aria-label="Show connections for ${escapeHTML(film.title)}" aria-pressed="false">${poster(i)}<span class="node-title">${escapeHTML(film.title)}</span></button>`).join('');
+  $('mapWorld').innerHTML = `<svg viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="none" aria-label="${activeCollection.singular} connections">${lines}${offsets}</svg>` + films.map((film, i) => `<button class="node" data-film="${i}" style="left:${mapPositions[i].x}%;top:${mapPositions[i].y}%" aria-label="Show connections for ${escapeHTML(film.title)}" aria-pressed="false">${poster(i)}<span class="node-title">${escapeHTML(film.title)}</span></button>`).join('');
   const magnets = getMagnets();
   $('magnetCount').max = Math.max(1, availableThemeCount);
   $('magnetCount').value = themeGroups.length || 1;
@@ -626,7 +627,7 @@ function inspectTheme(id) {
     return `<section class="profile-label"><b>${escapeHTML(label)}</b>${themeByLabel.get(label) && themeByLabel.get(label) !== label ? `<span class="small-note">shared theme: ${escapeHTML(themeByLabel.get(label))}</span>` : ''}${origins.map(origin => `<button class="text-button" data-origin="${origin.a},${origin.b}">${escapeHTML(origin.label)} / ${escapeHTML(films[origin.a].title)} ↔ ${escapeHTML(films[origin.b].title)}</button>`).join('')}</section>`;
   }).join('')}</div><p>Plural variants and your explicitly requested groupings are combined. Automatic themes combine close semantic matches. Lowering the magnet count combines the closest themes into broader groups, which can contain different but related ideas. The magnet uses the group’s average embedding; its title is a representative original label. Nearby clusters use both label meaning and shared movies, rather than evenly spaced positions.</p>${theme.labels.length > 1 ? '<button id="separateTheme" class="primary" type="button">keep these labels separate</button>' : ''}<form id="combineTheme" class="combine-theme"><label for="themeMergeTarget">combine with another theme</label><select id="themeMergeTarget"><option value="">choose a theme…</option>${themeGroups.filter(other => other.id !== id).map(other => `<option value="${escapeHTML(other.id)}">${escapeHTML(other.id)}</option>`).join('')}</select><button type="submit">combine themes</button></form>`;
   const ratedMembers = session.magnets.filter(m => theme.labels.includes(PersonalSimilarity.normalizeLabel(m.label)));
-  $('inspectorContent').insertAdjacentHTML('afterbegin', ratedMembers.map(m => `<button class="relation" data-edit-magnet="${escapeHTML(m.id)}">edit ${escapeHTML(m.label)} / film strengths →</button>`).join(''));
+  $('inspectorContent').insertAdjacentHTML('afterbegin', ratedMembers.map(m => `<button class="relation" data-edit-magnet="${escapeHTML(m.id)}">edit ${escapeHTML(m.label)} / ${activeCollection.singular} strengths →</button>`).join(''));
   if (theme.labels.length > 1) $('separateTheme').onclick = () => {
     session.magnetCount = null;
     session.themeSeparations ||= [];
@@ -660,7 +661,7 @@ function profileHTML(index) {
   return [...profile].map(([label, origins]) => `<div class="profile-label"><b>${escapeHTML(label)}</b>${themeByLabel.get(label) && themeByLabel.get(label) !== label ? `<span class="small-note">shared theme: ${escapeHTML(themeByLabel.get(label))}</span>` : ''}${origins.map(origin => origin.magnet ? `<button class="text-button" type="button" data-edit-magnet="${escapeHTML(origin.magnet)}">your rating: ${origin.rating} / 100 · edit</button>` : `<button class="text-button" type="button" data-origin="${origin.a},${origin.b}">from ${escapeHTML(films[origin.a].title)} ↔ ${escapeHTML(films[origin.b].title)}</button>`).join('')}</div>`).join('');
 }
 function personalMatchHTML(details) {
-  if (details.reason === 'missing') return '<p>one or both films have no personal labels yet. this source is excluded for the pair.</p>';
+  if (details.reason === 'missing') return `<p>one or both ${activeCollection.plural} have no personal labels yet. this source is excluded for the pair.</p>`;
   if (details.reason === 'pending') return `<p>${labelError ? 'personal comparison is unavailable. close this panel and retry the model on the map.' : 'comparing label meanings… personal influence is excluded until ready.'}</p>`;
   return `<h3>strongest label matches</h3><ul class="label-matches">${details.matches.slice(0, 5).map(match => `<li><span>${escapeHTML(match.left)} ↔ ${escapeHTML(match.right)}</span><span>${Math.round(match.score * 100)} / 100</span></li>`).join('')}</ul>`;
 }
@@ -673,15 +674,15 @@ $('inspectorContent').onclick = event => {
 function inspect(a, b) {
   inspection = [a, b];
   const values = evidence(a, b), x = films[a], y = films[b];
-  $('inspectorContent').innerHTML = `<div class="inspect-pair">${poster(a)}${poster(b)}</div><h2>${escapeHTML(x.title)} ↔ ${escapeHTML(y.title)}</h2><p>combined affinity: ${Math.round(affinity(a, b) * 100)} / 100. this is a pairwise summary. UMAP proposes a computational layout; your ratings then pull films toward personal theme magnets. UMAP emphasizes neighborhoods, so map distances are not exact similarity scores. Dotted leaders mark posters moved away from their semantic position to prevent overlap.</p>
+  $('inspectorContent').innerHTML = `<div class="inspect-pair">${poster(a)}${poster(b)}</div><h2>${escapeHTML(x.title)} ↔ ${escapeHTML(y.title)}</h2><p>combined affinity: ${Math.round(affinity(a, b) * 100)} / 100. this is a pairwise summary. UMAP proposes a computational layout; your ratings then pull films toward personal theme magnets. UMAP emphasizes neighborhoods, so map distances are not exact similarity scores. Dotted leaders mark artwork moved away from its semantic position to prevent overlap.</p>
     <section class="source-block"><h3>personal label meaning / ${values.personal === null ? 'not available' : Math.round(values.personal * 100)}</h3><p>your group themes and per-film strengths supply each film’s personal magnets. similar labels are combined into shared themes; theme magnets cluster using label meaning and the movies that share them. each film is pulled toward the average position of its own magnets; enabled text, metadata and poster comparisons also influence it.</p>
       <div class="label-profiles"><div><h4>${escapeHTML(x.title)}</h4>${profileHTML(a)}</div><div><h4>${escapeHTML(y.title)}</h4>${profileHTML(b)}</div></div>
       ${personalMatchHTML(values.personalDetails)}
-      <p>the summary score averages each label’s closest semantic match in the other film’s labels, then average both directions. labels in the same shared theme count once. the layout uses the label magnets rather than this score as a direct movie-to-movie pull. you can drag a magnet to express a placement you disagree with; semantic relatedness does not establish opposition.</p>
+      <p>the summary score averages each label’s closest semantic match in the other film’s labels, then average both directions. labels in the same shared theme count once. the layout uses the label magnets rather than this score as a direct item-to-item pull. you can drag a magnet to express a placement you disagree with; semantic relatedness does not establish opposition.</p>
     </section>
-    <section class="source-block"><h3>factual metadata / ${Math.round(values.metadata * 100)}</h3><p>${escapeHTML(x.director)} / ${x.year}<br>${escapeHTML(y.director)} / ${y.year}</p><p>director match (1 or 0) and year proximity (1 − year gap / 30, minimum 0), weighted equally. locally stored from the unofficial Studio Ghibli API: <a href="${x.metadataSource}" target="_blank" rel="noreferrer">${escapeHTML(x.title)} ↗</a> / <a href="${y.metadataSource}" target="_blank" rel="noreferrer">${escapeHTML(y.title)} ↗</a>. not a live feed. posters are TMDB artwork, not metadata inputs.</p></section>
-    <section class="source-block"><h3>synopsis meaning / ${Math.round(values.synopsis * 100)}</h3><p><b>${escapeHTML(x.title)}</b><br>${escapeHTML(x.synopsis)}</p><p><b>${escapeHTML(y.title)}</b><br>${escapeHTML(y.synopsis)}</p><p>these exact summaries were embedded with <a href="https://huggingface.co/Xenova/all-MiniLM-L6-v2" target="_blank" rel="noreferrer">MiniLM</a>. score = cosine similarity between normalized text embeddings (negative values clamped to 0). calculated once locally; personal labels use the same model on this computer: through the local server on localhost, or in a browser worker on a static site. no labels are sent to a third-party inference service. poster appearance is not an input to the synopsis score.</p></section>
-    ${['title','visual','clip'].map(key=>`<section class="source-block"><h3>${escapeHTML(sources.find(source=>source[0]===key)[1])} / ${Math.round(values[key]*100)}</h3><p>${escapeHTML(mediaData.sources[key].method)}</p><p>source: ${escapeHTML(mediaData.sources[key].model)}. ${key==='title' ? 'compares the film titles shown above.' : 'compares the local poster images shown above, including any lettering in the artwork.'}</p></section>`).join('')}
+    <section class="source-block"><h3>factual metadata / ${Math.round(values.metadata * 100)}</h3><p>${escapeHTML(itemCreator(x))} / ${x.year}<br>${escapeHTML(itemCreator(y))} / ${y.year}</p><p>${activeCollection.creatorWord} match (1 or 0) and year proximity (1 − year gap / ${activeCollection.yearRange}, minimum 0), weighted equally. ${activeCollection.id === 'english' ? 'years refer to first publication, not the cover edition.' : 'years refer to film release.'} locally stored metadata: <a href="${x.metadataSource}" target="_blank" rel="noreferrer">${escapeHTML(x.title)} ↗</a> / <a href="${y.metadataSource}" target="_blank" rel="noreferrer">${escapeHTML(y.title)} ↗</a>. artwork is not an input to the metadata score.</p></section>
+    <section class="source-block"><h3>synopsis meaning / ${Math.round(values.synopsis * 100)}</h3><p><b>${escapeHTML(x.title)}</b><br>${escapeHTML(x.synopsis)}</p><p><b>${escapeHTML(y.title)}</b><br>${escapeHTML(y.synopsis)}</p><p>these exact summaries were embedded with <a href="https://huggingface.co/Xenova/all-MiniLM-L6-v2" target="_blank" rel="noreferrer">MiniLM</a>. score = cosine similarity between normalized text embeddings (negative values clamped to 0). calculated once locally; personal labels use the same model on this computer: through the local server on localhost, or in a browser worker on a static site. no labels are sent to a third-party inference service. artwork is not an input to the synopsis score.</p></section>
+    ${['title','visual','clip'].map(key=>`<section class="source-block"><h3>${escapeHTML(sources.find(source=>source[0]===key)[1])} / ${Math.round(values[key]*100)}</h3><p>${escapeHTML(mediaData.sources[key].method)}</p><p>source: ${escapeHTML(mediaData.sources[key].model)}. ${key==='title' ? 'compares the titles shown above.' : `compares the local ${activeCollection.imageWord} images shown above, including any lettering in the artwork.`}</p></section>`).join('')}
     <p>source scores are multiplied by their relative influence, then averaged. personal input is excluded while its embeddings load or if either film has no labels. all weights at zero gives no affinity. dashed lines show each film’s two strongest inferred connections above 40/100; every pair is inspectable in the selector.</p>`;
   if (!$('inspector').open) $('inspector').showModal();
 }
@@ -867,6 +868,7 @@ window.addEventListener('blur', () => {
 });
 initGroups();
 initUmapControls();
+initCollections();
 render();
 
 let lastMapSize = '';
@@ -889,7 +891,7 @@ function renderUmapControls() {
   $('umapMinDistValue').textContent = config.minDist.toFixed(2);
   const disabled = !sources.some(([key]) => key !== 'personal' && session.weights[key] > 0);
   for (const id of ['umapNeighbors', 'umapMinDist', 'umapReshuffle']) $(id).disabled = disabled;
-  $('umapHint').textContent = disabled ? 'turn up a text, metadata or poster influence to explore the UMAP layout. only your magnets influence labeled films right now.' : 'these controls change the computational layout; your ratings and magnets still influence placement. gaps aren’t proof of separate groups.';
+  $('umapHint').textContent = disabled ? `turn up a text, metadata or ${activeCollection.imageWord} influence to explore the UMAP layout. only your magnets influence labeled ${activeCollection.plural} right now.` : 'these controls change the computational layout; your ratings and magnets still influence placement. gaps aren’t proof of separate groups.';
 }
 function initUmapControls() {
   let frame = null;
@@ -911,4 +913,30 @@ function initUmapControls() {
   };
   $('umapReshuffle').onclick = () => { session.umap.seed = (session.umap.seed + 1) >>> 0; update(); };
   $('umapReset').onclick = () => { session.umap = UmapLayout.settings({}, films.length); renderUmapControls(); update(); };
+}
+
+function initCollections() {
+  $('collectionNote').textContent = `${activeCollection.shortName.toLowerCase()} / ${films.length} ${activeCollection.plural}`;
+  $('collectionSelect').innerHTML = collectionRegistry.map(c=>`<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('');
+  $('collectionSelect').value = activeCollection.id;
+  $('collectionCredits').innerHTML = activeCollection.sourceNote;
+  $('collectionPanel').setAttribute('aria-label', `${activeCollection.shortName} collection`);
+  $('magnetCountDescription').textContent = `fewer magnets group labels into broader themes and rearrange the ${activeCollection.plural}.`;
+  $('artworkNote').textContent = `skip groups that don’t connect for you. a rating of zero adds no connection to that magnet. ${activeCollection.imageWord} controls compare the artwork, not the ${activeCollection.singular} itself.`;
+  $('hoverHint').textContent = `hover a ${activeCollection.imageWord} for lines / tap on touch`;
+  $('welcomeCopy').innerHTML = `start with small groups of ${activeCollection.id === 'english' ? 'English books' : 'Ghibli films'}.<br>name what connects them, then shape your own map.`;
+  $('welcomeArtwork').innerHTML = films.slice(0,3).map(f=>`<img src="${f.poster}" alt="">`).join('');
+  $('map').setAttribute('aria-label', `${activeCollection.singular} relationship map. Pinch to zoom; drag the canvas to move.`);
+  $('collectionSelect').onchange = event => {
+    if (session) {
+      save();
+      try { sessionStorage.setItem('art-axes-switch-name', session.name); } catch {}
+    }
+    const url = new URL(location.href);
+    url.searchParams.set('collection', event.target.value);
+    location.assign(url.href);
+  };
+  let name;
+  try { name = sessionStorage.getItem('art-axes-switch-name'); sessionStorage.removeItem('art-axes-switch-name'); } catch {}
+  if (name) openParticipant(name);
 }

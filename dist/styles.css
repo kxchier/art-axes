@@ -416,3 +416,5 @@ html.is-grouping, html.is-grouping body { height: 100%; overflow: hidden; oversc
 }
 /* Keep connections from pointing at a poster's future position during a move. */
 .map-world.is-moving svg { visibility: hidden; }
+.collection-switcher { display: grid; gap: 8px; font-size: 10px; color: var(--muted); margin: 0 0 20px; }
+.collection-switcher select { width: 100%; color: var(--ink); }

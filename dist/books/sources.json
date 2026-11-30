@@ -1,0 +1,132 @@
+[
+  {
+    "title": "To Kill a Mockingbird",
+    "isbn": "9780061120084",
+    "edition": "/books/OL9242848M",
+    "editionTitle": "To Kill a Mockingbird",
+    "editionPublishDate": "2006",
+    "works": [
+      {
+        "key": "/works/OL3140822W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780061120084-L.jpg"
+  },
+  {
+    "title": "The Great Gatsby",
+    "isbn": "9780743273565",
+    "edition": "/books/OL23109860M",
+    "editionTitle": "The Great Gatsby",
+    "editionPublishDate": "2004",
+    "works": [
+      {
+        "key": "/works/OL468431W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780743273565-L.jpg"
+  },
+  {
+    "title": "Lord of the Flies",
+    "isbn": "9780399501487",
+    "edition": "/books/OL17196313M",
+    "editionTitle": "Lord of the flies",
+    "editionPublishDate": "1954",
+    "works": [
+      {
+        "key": "/works/OL455327W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780399501487-L.jpg"
+  },
+  {
+    "title": "1984",
+    "isbn": "9780451524935",
+    "edition": "/books/OL63235753M",
+    "editionTitle": "1984",
+    "editionPublishDate": "1961",
+    "works": [
+      {
+        "key": "/works/OL1168083W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780451524935-L.jpg"
+  },
+  {
+    "title": "Animal Farm",
+    "isbn": "9780451526342",
+    "edition": "/books/OL31677688M",
+    "editionTitle": "Animal Farm",
+    "editionPublishDate": "1996",
+    "works": [
+      {
+        "key": "/works/OL1168007W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780451526342-L.jpg"
+  },
+  {
+    "title": "Romeo and Juliet",
+    "isbn": "9780743477116",
+    "edition": "/books/OL60168618M",
+    "editionTitle": "Romeo and Juliet",
+    "editionPublishDate": "1595",
+    "works": [
+      {
+        "key": "/works/OL44050420W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780743477116-L.jpg"
+  },
+  {
+    "title": "Of Mice and Men",
+    "isbn": "9780140177398",
+    "edition": "/books/OL9304093M",
+    "editionTitle": "Of Mice and Men",
+    "editionPublishDate": "1993",
+    "works": [
+      {
+        "key": "/works/OL23204W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780140177398-L.jpg"
+  },
+  {
+    "title": "Pride and Prejudice",
+    "isbn": "9780141439518",
+    "edition": "/books/OL37076991M",
+    "editionTitle": "Pride and Prejudice",
+    "editionPublishDate": "2003",
+    "works": [
+      {
+        "key": "/works/OL66554W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780141439518-L.jpg"
+  },
+  {
+    "title": "Macbeth",
+    "isbn": "9780743477109",
+    "edition": "/books/OL24373677M",
+    "editionTitle": "The tragedy of Macbeth",
+    "editionPublishDate": "2002",
+    "works": [
+      {
+        "key": "/works/OL258902W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9780743477109-L.jpg"
+  },
+  {
+    "title": "Fahrenheit 451",
+    "isbn": "9781451673319",
+    "edition": "/books/OL26437043M",
+    "editionTitle": "Fahrenheit 451",
+    "editionPublishDate": "2013-06",
+    "works": [
+      {
+        "key": "/works/OL103123W"
+      }
+    ],
+    "coverSource": "https://covers.openlibrary.org/b/isbn/9781451673319-L.jpg"
+  }
+]

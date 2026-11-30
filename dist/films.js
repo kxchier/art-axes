@@ -1,4 +1,4 @@
-const films = [
+let films = [
   {
     "title": "My Neighbor Totoro",
     "year": 1988,

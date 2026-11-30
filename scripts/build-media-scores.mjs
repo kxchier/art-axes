@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { pipeline, env, AutoProcessor, CLIPVisionModelWithProjection, RawImage } from '@huggingface/transformers';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const books=process.argv.includes('--english');
 const context={};
-vm.runInNewContext(await fs.readFile(path.join(root,'dist/films.js'),'utf8')+'\nthis.films=films;',context);
+vm.runInNewContext(await fs.readFile(path.join(root,books?'dist/books.js':'dist/films.js'),'utf8')+`\nthis.films=${books?'englishBooks':'films'};`,context);
 const films=context.films;
 env.cacheDir=path.join(root,'.cache/transformers');
 env.localModelPath=path.join(root,'dist/models/');
@@ -19,6 +20,11 @@ const matrix=vectors=>vectors.map((a,i)=>vectors.map((b,j)=>i===j?1:cosine(a,b))
 const titleModel='Xenova/all-MiniLM-L6-v2';
 console.log('Computing title meaning with bundled MiniLM…');
 const titles=await pipeline('feature-extraction',titleModel,{dtype:'q8',local_files_only:true});
+if(books) {
+ const inputs=films.map(f=>f.synopsis);
+ const vectors=(await titles(inputs,{pooling:'mean',normalize:true})).tolist();
+ await fs.writeFile(path.join(root,'dist/books-synopsis-scores.js'),'const bookSynopsisData = '+JSON.stringify({model:titleModel,method:'Original short summaries; mean pooling, L2 normalization, cosine similarity clamped to [0,1].',inputs,scores:matrix(vectors)},null,2)+';\n');
+}
 const titleVectors=(await titles(films.map(f=>f.title),{pooling:'mean',normalize:true})).tolist();
 await titles.dispose();
 const posterHashes=[],histograms=[],compositions=[];
@@ -43,8 +49,8 @@ const appearance=histograms.map((a,i)=>histograms.map((b,j)=>{
 }));
 const clipModel='Xenova/clip-vit-base-patch32';
 console.log('Loading CLIP vision model (one-time download)…');
-const processor=await AutoProcessor.from_pretrained(clipModel);
-const clip=await CLIPVisionModelWithProjection.from_pretrained(clipModel,{dtype:'q8',device:'cpu',progress_callback:p=>{if(p.status==='done')console.log(`Loaded ${p.file}`);}});
+const processor=await AutoProcessor.from_pretrained(clipModel,{local_files_only:process.argv.includes('--offline')});
+const clip=await CLIPVisionModelWithProjection.from_pretrained(clipModel,{dtype:'q8',device:'cpu',local_files_only:process.argv.includes('--offline'),progress_callback:p=>{if(p.status==='done')console.log(`Loaded ${p.file}`);}});
 const clipVectors=[];
 for(let i=0;i<films.length;i++){
  const image=await RawImage.read(path.join(root,'dist',films[i].poster));
@@ -58,5 +64,5 @@ const payload={filmTitles:films.map(f=>f.title),posterHashes,sources:{
  visual:{model:'Local color histogram + spatial color features',method:'65% cosine of square-root 64-bin RGB histograms + 35% exp(-MSE/0.05) of 4×4 RGB spatial means. Posters resized to 32×48.',scores:appearance},
  clip:{model:clipModel,method:'Quantized CLIP vision projection embeddings from the local posters, L2-normalized; cosine similarity clamped to [0,1].',scores:matrix(clipVectors)}
 }};
-await fs.writeFile(path.join(root,'dist/media-scores.js'),'const mediaData = '+JSON.stringify(payload,null,2)+';\n');
+await fs.writeFile(path.join(root,books?'dist/books-media-scores.js':'dist/media-scores.js'),(books?'const bookMediaData = ':'let mediaData = ')+JSON.stringify(payload,null,2)+';\n');
 console.log('Built title, poster appearance, and CLIP visual-meaning scores.');

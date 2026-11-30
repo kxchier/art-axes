@@ -14,7 +14,7 @@ const inputs = context.films.map(film => film.synopsis);
 const output = await extractor(inputs, { pooling: 'mean', normalize: true });
 const vectors = output.tolist();
 const scores = vectors.map(a => vectors.map(b => Math.max(0, Math.min(1, a.reduce((sum, value, i) => sum + value * b[i], 0)))));
-await fs.writeFile(path.join(root, 'dist/synopsis-scores.js'), 'const synopsisData = ' + JSON.stringify({
+await fs.writeFile(path.join(root, 'dist/synopsis-scores.js'), 'let synopsisData = ' + JSON.stringify({
   model, method: 'mean pooling, L2 normalization, cosine similarity clamped to [0, 1]', inputs, scores
 }, null, 2) + ';\n');
 console.log('Built synopsis similarities for ten films.');
