@@ -418,3 +418,21 @@ html.is-grouping, html.is-grouping body { height: 100%; overflow: hidden; oversc
 .map-world.is-moving svg { visibility: hidden; }
 .collection-switcher { display: grid; gap: 8px; font-size: 10px; color: var(--muted); margin: 0 0 20px; }
 .collection-switcher select { width: 100%; color: var(--ink); }
+.node { cursor: grab; touch-action: none; }
+.node:active { cursor: grabbing; }
+.manual-position-badge { display: block; font-size: 7px; color: #796187; padding-top: 3px; }
+.map-world.item-dragging svg { visibility: hidden; }
+.placement-correction { position: absolute; z-index: 8; bottom: 65px; right: 18px; width: min(360px, calc(100% - 36px)); max-height: calc(100% - 90px); overflow-y: auto; background: white; border: 1px solid var(--line); padding: 15px; box-shadow: 0 5px 24px #332f3d18; }
+.placement-correction .panel-heading { margin-bottom: 8px; gap: 8px; }
+.placement-correction strong { font-weight: 400; font-size: 11px; line-height: 1.6; }
+.placement-correction p { color: var(--muted); font-size: 10px; line-height: 1.7; }
+.placement-correction .placement-label { color: #796187; margin-top: 8px; }
+.placement-strength { display: flex; justify-content: space-between; font-size: 10px; margin-top: 12px; }
+.placement-correction input[type=range] { width: 100%; padding: 0; accent-color: #a395be; }
+.placement-correction select { width: 100%; margin-top: 8px; }
+.placement-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.placement-actions button { font-size: 9px; padding: 0 8px; }
+.rating-scope { font-size: 9px; color: var(--muted); margin-bottom: 10px; line-height: 1.6; }
+.rating-scope .text-button { font-size: 9px; }
+.magnet-rating-section + .magnet-rating-section { border-top: 1px solid var(--line); margin-top: 22px; }
+@media (max-width: 650px) { .placement-correction { right: 8px; bottom: 60px; width: calc(100% - 16px); padding: 10px; } }

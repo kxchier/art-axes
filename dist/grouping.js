@@ -66,27 +66,44 @@ function nextGroupOrMap() {
   if (session.groupCursor < session.groups.length - 1) moveGroup(1);
   else showMap();
 }
-function openRatings(id, advance = false) {
-  const magnet = session.magnets.find(m => m.id === id);
-  if (!magnet) return;
-  const dialog = $('ratingsDialog');
-  dialog.innerHTML = `<div class="panel-heading"><span>02 / tune connections</span><button id="closeRatings" class="quiet" aria-label="Close ratings">×</button></div><h2>how “${escapeHTML(magnet.label)}” is each ${activeCollection.singular}?</h2><p class="rating-intro">adjust each connection from not at all to very much. suggested group members start at 70; every rating is yours to change.</p><label class="rename-magnet">magnet label<input id="renameMagnet" maxlength="100" value="${escapeHTML(magnet.label)}"></label><div class="rating-list">${films.map((film, i) => `<label class="rating-row"><img src="${film.poster}" alt=""><span>${escapeHTML(film.title)}<span class="rating-endpoints"><span>not at all</span><span>very much</span></span><input aria-label="${escapeHTML(film.title)} connection strength" type="range" min="0" max="100" value="${magnet.ratings[i]}" data-rating="${i}"></span><output>${magnet.ratings[i]}</output></label>`).join('')}</div><div class="dialog-actions"><button id="deleteRatedMagnet" class="quiet">delete magnet</button><button id="saveRatings" class="primary">${advance ? 'save & continue →' : 'save changes →'}</button></div>`;
-  const draft = magnet.ratings.slice();
-  dialog.oninput = e => { if (e.target.dataset.rating !== undefined) { draft[Number(e.target.dataset.rating)] = Number(e.target.value); e.target.closest('label').querySelector('output').textContent = e.target.value; } };
-  $('closeRatings').onclick = () => dialog.close();
-  $('saveRatings').onclick = () => {
-    const label = $('renameMagnet').value.trim();
-    if (!label) { $('renameMagnet').focus(); return; }
-    magnet.label = label; magnet.ratings = draft;
-    mapPositions = null; magnetSignature = ''; save(); dialog.close();
-    if (advance) nextGroupOrMap();
-    render();
+function openRatings(id, advance = false, options = {}) {
+  const magnets=(options.magnetIds||[id]).map(key=>session.magnets.find(m=>m.id===key)).filter(Boolean);
+  if(!magnets.length)return;
+  const dialog=$('ratingsDialog'),draft=magnets.map(m=>m.ratings.slice()),names=magnets.map(m=>m.label),expanded=new Set();
+  const initialMembers=magnets.map(m=>MapCorrections.members(m,films.length));
+  const renderEditor=()=>{
+    dialog.innerHTML=`<div class="panel-heading"><span>connection strengths</span><button id="closeRatings" class="quiet" aria-label="Close ratings">×</button></div><h2>${magnets.length===1?`how “${escapeHTML(names[0])}” is each ${activeCollection.singular}?`:'adjust this magnet’s connections'}</h2><p class="rating-intro">adjust each connection from not at all to very much.</p>${magnets.map((magnet,mi)=>{
+      const all=expanded.has(mi)||!initialMembers[mi].length;
+      const items=all?films.map((_,i)=>i):initialMembers[mi];
+      return `<section class="magnet-rating-section"><label class="rename-magnet">magnet label<input data-rating-name="${mi}" maxlength="100" value="${escapeHTML(names[mi])}"></label><p class="rating-scope">${items.length} ${all?'in the collection':'associated '+activeCollection.plural}${!all&&items.length<films.length?` · <button type="button" class="text-button" data-expand-ratings="${mi}">add other ${activeCollection.plural}</button>`:''}</p><div class="rating-list">${items.map(i=>`<label class="rating-row"><img src="${films[i].poster}" alt=""><span>${escapeHTML(films[i].title)}<span class="rating-endpoints"><span>not at all</span><span>very much</span></span><input aria-label="${escapeHTML(films[i].title)} connection to ${escapeHTML(magnet.label)}" type="range" min="0" max="100" value="${draft[mi][i]}" data-rating="${i}" data-rating-magnet="${mi}"></span><output>${draft[mi][i]}</output></label>`).join('')}</div></section>`;
+    }).join('')}<div class="dialog-actions">${options.themeId?'<button id="ratingThemeSettings" class="quiet" type="button">theme settings</button>':''}${magnets.length===1?'<button id="deleteRatedMagnet" class="quiet" type="button">delete magnet</button>':''}<button id="saveRatings" class="primary" type="button">save & update map →</button></div>`;
+    $('closeRatings').onclick=()=>dialog.close();
+    if(options.themeId)$('ratingThemeSettings').onclick=()=>{dialog.close();inspectTheme(options.themeId,true);};
+    if(magnets.length===1)$('deleteRatedMagnet').onclick=()=>{session.magnets=session.magnets.filter(m=>m.id!==id);mapPositions=null;magnetSignature='';save();dialog.close();render();};
+    $('saveRatings').onclick=()=>{
+      if(names.some(name=>!name.trim())){dialog.querySelector('[data-rating-name]').focus();return;}
+      magnets.forEach((magnet,mi)=>{
+        draft[mi].forEach((rating,i)=>{
+          if(rating!==magnet.ratings[i]){MapCorrections.setRating(magnet,i,rating);delete session.itemPositions[i];}
+        });
+        magnet.label=names[mi].trim();
+      });
+      mapPositions=null;magnetSignature='';save();dialog.close();
+      if(advance)nextGroupOrMap();
+      render();
+    };
   };
-  $('deleteRatedMagnet').onclick = () => { session.magnets = session.magnets.filter(m => m.id !== id); mapPositions = null; magnetSignature = ''; save(); dialog.close(); render(); };
-  dialog.showModal();
+  dialog.oninput=e=>{
+    if(e.target.dataset.ratingName!==undefined){names[Number(e.target.dataset.ratingName)]=e.target.value;return;}
+    if(e.target.dataset.rating===undefined)return;
+    const mi=Number(e.target.dataset.ratingMagnet),i=Number(e.target.dataset.rating);
+    draft[mi][i]=Number(e.target.value);e.target.closest('label').querySelector('output').textContent=e.target.value;
+  };
+  dialog.onclick=e=>{const button=e.target.closest('[data-expand-ratings]');if(button){expanded.add(Number(button.dataset.expandRatings));renderEditor();}};
+  renderEditor();dialog.showModal();
 }
 function renderRatingLinks() {
-  $('ratingLinks').innerHTML = session.magnets.map(m => `<button class="relation" data-rating-link="${escapeHTML(m.id)}"><b>${escapeHTML(m.label)}</b><small>${m.ratings.filter(r => r > 0).length} ${activeCollection.plural} · edit label & strengths →</small></button>`).join('');
+  $('ratingLinks').innerHTML = session.magnets.map(m => `<button class="relation" data-rating-link="${escapeHTML(m.id)}"><b>${escapeHTML(m.label)}</b><small>${MapCorrections.members(m, films.length).length} ${activeCollection.plural} · edit label & strengths →</small></button>`).join('');
 }
 function initGroups() {
   const about = document.createElement('dialog');

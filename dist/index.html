@@ -66,11 +66,11 @@
           <p id="artworkNote" class="small-note">skip groups that don’t connect for you. a rating of zero adds no connection to that magnet. poster controls compare the artwork, not the film itself.</p>
           <div class="section-heading" hidden><span>your relationships</span><span id="connectionCount"></span></div>
           <div id="contributions" class="contributions" hidden></div>
-          <button id="resetMagnets" class="text-button" type="button">reset magnet positions</button><br><button id="continuePairs" class="text-button" type="button">revisit groups →</button>
+          <button id="clearPlacements" class="text-button" type="button" hidden>clear manual placements</button><br><button id="resetMagnets" class="text-button" type="button">reset magnet positions</button><br><button id="continuePairs" class="text-button" type="button">revisit groups →</button>
         </aside>
         <div class="map-stage">
           <div id="map" class="map" tabindex="0" aria-label="Film relationship map. Pinch to zoom; drag the canvas to move."><div id="mapWorld" class="map-world"></div></div>
-          <div class="map-tools"><button id="zoomOut" type="button" aria-label="Zoom out">−</button><button id="zoomReset" type="button" aria-label="Reset map view">100%</button><button id="zoomIn" type="button" aria-label="Zoom in">+</button></div>
+          <div id="placementCorrection" class="placement-correction" hidden aria-live="polite"></div><div class="map-tools"><button id="zoomOut" type="button" aria-label="Zoom out">−</button><button id="zoomReset" type="button" aria-label="Reset map view">100%</button><button id="zoomIn" type="button" aria-label="Zoom in">+</button></div>
           <div class="map-legend"><span>┄ inferred connection</span><span id="hoverHint">hover a poster for lines / tap on touch</span><span>pinch to zoom · drag to move</span></div>
           <div id="modelStatus" class="model-status" role="status"></div><button id="retryLabels" class="retry-labels" type="button" hidden>retry label comparison</button><details id="labelErrorDetails" class="label-error" hidden><summary>why comparison failed</summary><p id="labelErrorMessage"></p></details>
           <label class="pair-picker" for="pairSelect">inspect any pair<select id="pairSelect"></select></label>
@@ -92,6 +92,7 @@
   <script src="./theme-preferences.js"></script>
   <script src="./map-navigation.js"></script>
   <script src="./movie-layout.js"></script>
+  <script src="./corrections.js"></script>
   <script src="./grouping.js"></script>
   <script src="./vendor/umap-js-1.4.0.min.js"></script>
   <script src="./umap-layout.js"></script>

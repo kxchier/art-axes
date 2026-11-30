@@ -17,7 +17,7 @@ Open [localhost:8083](http://localhost:8083).
 
 1. Enter a name and choose a collection from **collection** in the header.
 2. Name what a suggested group has in common, or skip it. Then rank that group’s items from least to most connected to your theme.
-3. Explore the map. Your themes become draggable magnets. Adjust connection strengths and similarity sliders to reshape it.
+3. Explore the map. Your themes become draggable magnets. Click a magnet to adjust its associated items with strength sliders, or add other items to that theme.
 
 Suggested groups come from plot-summary similarity. Choose broader or smaller groups. Your labels and rankings supply the personal interpretation.
 
@@ -31,6 +31,8 @@ The map has six influences:
 - **Artwork meaning (CLIP):** learned image features in the artwork.
 
 Sliders use relative weights; zero removes an influence. The map blends UMAP views of the computational sources, then pulls items toward your magnets. **Neighborhood size** changes how many nearby items UMAP considers; **packing** changes how tightly they can cluster.
+
+Drag an item (or focus it and use arrow keys) to save a manual placement. Dropping near a magnet suggests a personal-strength update; apply it or keep just the position. This never changes the factual similarities or global influence weights. Use **undo move**, **let map place it**, or **clear manual placements** to return to automatic placement. Editing an item’s strength in a magnet’s sliders also releases that item’s manual position.
 
 Hover an item to see connections, or inspect any pair for its scores. Drag empty canvas to pan and pinch or use the buttons to zoom.
 
