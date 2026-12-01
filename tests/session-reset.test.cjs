@@ -37,7 +37,7 @@ test('fresh group sessions survive reloads and never restore pairwise answers', 
   assert.equal(session.view,'map');
   assert.deepEqual(session.answers,{});
   assert.deepEqual(session.itemPositions,{'0':{x:.23,y:.45}});
-  assert.deepEqual(session.magnets,fresh.sessions['participant:kate'].magnets);
+  assert.deepEqual(session.magnets,fresh.sessions['participant:kate'].magnets.map(m=>({...m,aiAssist:false,inferred:[],manualRatings:[]})));
   assert.equal(session.groupCursor,1);
   assert.equal(session.umap.nNeighbors,5);
   assert.equal(session.weights.title,30);

@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0; url=./dist/">
+  <script>
+    const app = new URL('./dist/', location.href);
+    app.search = location.search;
+    app.hash = location.hash;
+    location.replace(app.href);
+  </script>
   <title>pairwise media graphs</title>
 </head>
 <body>

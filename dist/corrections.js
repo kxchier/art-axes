@@ -15,7 +15,23 @@
     return magnets.filter(m=>nearest.labels.includes(m.label.normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/gu,' ')))
       .filter(m=>strength>m.ratings[film]).map(m=>({id:m.id,label:m.label,before:m.ratings[film],after:strength}));
   }
+  function movementRatings(film, from, to, themes, magnets, width, height) {
+    const radius=Math.max(1,Math.min(width,height)*.3),updates=[];
+    const normalize=label=>label.normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/gu,' ');
+    for(const magnet of magnets) {
+      const theme=themes.find(t=>t.labels.includes(normalize(magnet.label)));
+      if(!theme)continue;
+      const distance=p=>Math.hypot((theme.x-p.x)*width,(theme.y-p.y)*height);
+      const before=magnet.ratings[film]||0,near=distance(to);
+      const delta=Math.round(100*(distance(from)-near)/radius);
+      const after=Math.max(0,Math.min(100,before+delta));
+      if(after!==before)updates.push({id:magnet.id,label:magnet.label,before,after});
+    }
+    return updates;
+  }
   function setRating(magnet, film, rating) {
+    magnet.manualRatings=[...new Set([...(magnet.manualRatings||[]),film])];
+    magnet.inferred=(magnet.inferred||[]).filter(i=>i!==film);
     magnet.ratings[film]=Math.max(0,Math.min(100,Math.round(rating)));
     magnet.rankOrder=(magnet.groupMembers||[]).slice().sort((a,b)=>magnet.ratings[a]-magnet.ratings[b]);
   }
@@ -45,6 +61,6 @@
     }
     return {positions:points.map(p=>({x:p.x/width*100,y:p.y/height*100})),anchors:semantic};
   }
-  const api={members,position,suggest,setRating,place};
+  const api={members,position,suggest,movementRatings,setRating,place};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MapCorrections=api;
 })(globalThis);

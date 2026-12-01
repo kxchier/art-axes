@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const {chooseId,storageKey}=require('../dist/collections.js');
-const files=['films.js','synopsis-scores.js','media-scores.js','books.js','books-synopsis-scores.js','books-media-scores.js','collections.js'];
+const files=['films.js','synopsis-scores.js','media-scores.js','books.js','books-synopsis-scores.js','books-media-scores.js','restaurants.js','collections.js'];
 function collection(search,saved){
  const memory=new Map(saved?[['art-axes-active-collection',saved]]:[]);
  const context=vm.createContext({window:{},URLSearchParams,location:{search},localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)}});
@@ -36,4 +36,29 @@ test('English collection has all requested books and uses author/publication met
  for(const title of ['To Kill a Mockingbird','The Great Gatsby','Lord of the Flies','1984','Animal Farm','Romeo and Juliet','Of Mice and Men','Pride and Prejudice','Macbeth','Fahrenheit 451'])assert.ok(films.some(f=>f.title===title));
  assert.ok(films.every(f=>typeof f.author==='string'&&Number.isInteger(f.year)&&f.isbn.length===13));
  assert.equal(collection('','english').activeCollection.id,'english');
+});
+
+test('Berkeley restaurant sources stay finite and each influence changes distances',()=>{
+ const {films}=collection('?collection=berkeley');assert.equal(films.length,13);
+ const ctx=vm.createContext({});vm.runInContext(fs.readFileSync('dist/restaurants.js','utf8')+'\nglobalThis.api=RestaurantCollection;globalThis.items=berkeleyRestaurants;',ctx);
+ const {api,items}=ctx, U=require('../dist/umap-layout.js');
+ assert.equal(api.hasRatings(),true);assert.equal(items.find(x=>x.title==='Mezzo').yelpRating,4.2);assert.equal(api.score('year',items[0],{...items[4],year:null}),null);
+ const ratings=Object.fromEntries(items.map((x,i)=>[x.title,{value:1+i/3}]));assert.equal(api.hasRatings(ratings),true);
+ const matrices=api.matrices(ratings),distances=[];
+ for(const key of ['cuisine','price','year','yelp']){
+  const result=U.layoutMovies({synopsis:matrices.cuisine,scoreMatrices:matrices,weights:{[key]:100},targets:items.map(()=>null)});
+  assert.ok(result.positions.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
+  distances.push(JSON.stringify(result.distances));
+ }
+ assert.equal(new Set(distances).size,4);
+ for(const item of items)assert.ok(fs.existsSync('dist/'+item.poster));
+});
+test('pair selector covers every distinct pair for odd and even collections',()=>{
+ const app=fs.readFileSync('dist/app.js','utf8'),fn=app.slice(app.indexOf('function makePairs()'),app.indexOf('const pairs = makePairs();'));
+ for(const n of [10,13,15]) {
+  const ctx=vm.createContext({films:Array(n).fill({})});vm.runInContext(fn+'\nglobalThis.pairs=makePairs();',ctx);
+  assert.equal(ctx.pairs.length,n*(n-1)/2);
+  assert.ok(ctx.pairs.every(([a,b])=>a!==b));
+  assert.equal(new Set(ctx.pairs.map(pair=>[...pair].sort((a,b)=>a-b).join('-'))).size,ctx.pairs.length);
+ }
 });

@@ -34,3 +34,18 @@ test('group ranking seeds increasing strengths without changing other films', ()
   assert.deepEqual(before, [0,70,70,0,70,70,0,0,0,0]);
   assert.deepEqual(ratingsFromRanking([90,12,0], [2,0]), [100,12,25]);
 });
+
+test('manual labels support overlapping groups and reuse without changing prior labels',()=>{
+ const {assignSelection}=require('../dist/grouping.js'),magnets=[];
+ const american=assignSelection(magnets,'American',[2,3,8],13,'a');
+ const favorite=assignSelection(magnets,'favorite restaurants',[2,7],13,'b');
+ assert.equal(magnets.length,2);
+ assert.deepEqual(american.groupMembers,[2,3,8]);assert.deepEqual(favorite.groupMembers,[2,7]);
+ assert.equal(american.ratings[2],70);assert.equal(favorite.ratings[2],70);
+ assert.equal(favorite.ratings[3],0);assert.equal(american.ratings[7],0);
+ american.ratings[2]=35;
+ const same=assignSelection(magnets,' american ',[2,7,7,-1,99],13,'c');
+ assert.equal(same,american);assert.equal(magnets.length,2);assert.equal(same.ratings[2],35);
+ assert.deepEqual(same.groupMembers,[2,3,8,7]);assert.deepEqual(favorite.groupMembers,[2,7]);
+ assert.equal(assignSelection(magnets,'empty',[],13,'d'),null);
+});

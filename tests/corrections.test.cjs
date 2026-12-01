@@ -38,3 +38,24 @@ test('invalid placements are rejected and ordinary layouts remain unchanged',()=
  const input=[{x:10,y:20},{x:80,y:90}];
  assert.deepEqual(C.place(input,input,{},1000,700,78,150).positions,input);
 });
+
+test('object movement strengthens approached labels and weakens departed labels',()=>{
+ const themes=[{x:.2,y:.5,labels:['comfort']},{x:.8,y:.5,labels:['special']}];
+ const magnets=[{id:'a',label:'Comfort',ratings:[70,90]},{id:'b',label:'special',ratings:[20,40]}];
+ const original=JSON.stringify(magnets);
+ const changes=C.movementRatings(0,{x:.3,y:.5},{x:.7,y:.5},themes,magnets,1000,700);
+ assert.equal(changes.find(x=>x.id==='a').after,0);
+ assert.equal(changes.find(x=>x.id==='b').after,100);
+ assert.equal(JSON.stringify(magnets),original);
+ assert.deepEqual(C.movementRatings(0,{x:.3,y:.5},{x:.3,y:.5},themes,magnets,1000,700),[]);
+ const reversed=C.movementRatings(0,{x:.7,y:.5},{x:.3,y:.5},themes,magnets,1000,700);
+ assert.equal(reversed.find(x=>x.id==='a').after,100);assert.equal(reversed.find(x=>x.id==='b').after,0);
+});
+test('dragging can update every personal label, including previously unassociated labels',()=>{
+ const themes=[{x:.2,y:.5,labels:['comfort']},{x:.8,y:.5,labels:['special']}];
+ const magnets=[{id:'a',label:'comfort',ratings:[0]},{id:'b',label:'special',ratings:[0]}];
+ const changes=C.movementRatings(0,{x:.5,y:.5},{x:.21,y:.5},themes,magnets,1000,700);
+ assert.equal(changes.length,1);assert.equal(changes[0].id,'a');assert.equal(changes[0].after,100);
+ const distant=C.movementRatings(0,{x:.1,y:.1},{x:.3,y:.1},[{x:.9,y:.9,labels:['special']}],magnets,1000,700);
+ assert.equal(distant.length,1);assert.equal(distant[0].id,'b');assert.ok(distant[0].after>0);
+});

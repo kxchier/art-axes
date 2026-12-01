@@ -60,13 +60,14 @@ test('source sliders blend continuously in a fixed coordinate frame',()=>{
   }
  }
 });
-test('poster separation resolves overlaps without pinning unrelated films to an old order',()=>{
+test('poster spacing allows slight overlap while keeping posters readable',()=>{
  const separated=[{x:0,y:0},{x:200,y:0},{x:0,y:300},{x:200,y:300}];
  const reversed=separated.slice().reverse();
  assert.deepEqual(U.separatePosters(separated,78,150),separated);
  assert.deepEqual(U.separatePosters(reversed,78,150),reversed);
  const a=U.separatePosters(Array.from({length:4},()=>({x:100,y:100})),78,150);
- for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)assert.ok(Math.abs(a[i].x-a[j].x)>=88-1e-4 || Math.abs(a[i].y-a[j].y)>=160-1e-4);
+ for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)assert.ok(Math.abs(a[i].x-a[j].x)>=78*.85+10-1e-4 || Math.abs(a[i].y-a[j].y)>=150*.85+10-1e-4);
+ assert.ok(new Set(a.map(p=>JSON.stringify(p))).size>1);
 });
 test('changing the dominant source visibly rearranges displayed posters',()=>{
  const context={};

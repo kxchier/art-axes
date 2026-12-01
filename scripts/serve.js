@@ -4,10 +4,12 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "../dist");
 const port = Number(process.env.PORT) || 8083;
-const host = "127.0.0.1";
+const host = process.env.HOST || "127.0.0.1";
 const { createLabelEmbedder, validateLabels } = require("./label-embeddings.cjs");
 const embedLabels = createLabelEmbedder(path.join(root, "models"));
 
+const {createPublications}=require('../server/publications.cjs');
+const publications=createPublications({directory:process.env.DATA_DIR||path.resolve(__dirname,'../.data'),embed:embedLabels});
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -22,7 +24,9 @@ const contentTypes = {
 
 const server = http.createServer(async (request, response) => {
   try {
-    const pathname = decodeURIComponent(new URL(request.url, `http://${host}`).pathname);
+    const url=new URL(request.url, `http://${host}`);
+    if(await publications(request,response,url))return;
+    const pathname = decodeURIComponent(url.pathname);
     if (pathname === "/api/label-embeddings") {
       if (request.method !== "POST") { response.writeHead(405, { Allow: "POST" }).end(); return; }
       const origin = request.headers.origin;

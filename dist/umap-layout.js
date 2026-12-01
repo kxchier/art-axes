@@ -65,9 +65,8 @@
     return {points,frame:aligned.flatMap(source=>source.points)};
   }
   function separatePosters(anchors, width, height) {
-    // Resolve actual overlaps only. Fixed ordering constraints across every pair
-    // pinned posters to the synopsis layout even when other sources disagreed.
-    return layout.displayOffsets(anchors,width,height);
+    // Keep most of each poster visible, allowing a small overlap at its edges.
+    return layout.displayOffsets(anchors,width*.85,height*.85);
   }
   function combineSources(matrices, weights, count) {
     const enabled = Object.entries(matrices).filter(([key, scores]) => Array.isArray(scores) && Number.isFinite(weights[key]) && weights[key] > 0);

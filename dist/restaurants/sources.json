@@ -1,0 +1,79 @@
+{
+  "0": {
+    "source": "https://static.wixstatic.com/media/7734e0_079b78a06dc94b5ca6e6d0754bc04ce4~mv2.png",
+    "website": "https://www.berkeley-socialclub.com/restaurant",
+    "local": "./restaurants/0.png"
+  },
+  "1": {
+    "source": "https://www.chezpanisse.com/wp-content/uploads/2020/10/cropped-logo.png",
+    "website": "https://www.chezpanisse.com/",
+    "local": "./restaurants/1.png"
+  },
+  "2": {
+    "source": "https://cheeseboardcollective.coop/wp-content/uploads/2016/11/giftcard-300x171.png",
+    "website": "https://cheeseboardcollective.coop/onlineorders/",
+    "local": "./restaurants/2.png"
+  },
+  "3": {
+    "source": "https://www.topdoghotdogs.com/images/logo_black_header.png",
+    "website": "https://www.topdoghotdogs.com/",
+    "crop": {
+      "left": 258,
+      "top": 0,
+      "width": 170,
+      "height": 137
+    },
+    "local": "./restaurants/3.png"
+  },
+  "4": {
+    "source": "https://media.snackpass.co/storage/v1/render/image/public/website-assets/8b5fd3a1-04e3-47d9-aec5-c63957acf1b5/1758925724811-is1igigl5jb.png?width=200&height=200&resize=contain",
+    "website": "https://noodledynasty.club/",
+    "local": "./restaurants/4.png"
+  },
+  "5": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5e9491b8bb182a1caddcb6bf/1587374660412-XNLHSE83SZ3QT2UA7MEP/Artboard+17.png?format=1500w",
+    "website": "https://www.immthaistreetfood.com/",
+    "local": "./restaurants/5.png"
+  },
+  "6": {
+    "source": "https://static.wixstatic.com/media/4886f1_0955e176fb8d4d7e8529ed552f752353~mv2.png",
+    "website": "https://www.lanoterestaurant.com/",
+    "local": "./restaurants/6.png"
+  },
+  "7": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5ad518d3f2e6b1e9b8e8487d/93eb9c79-9f85-4b2f-9e2e-2413bfacdac1/2024-11-13_Mezzo+Trifold+Menu.png",
+    "website": "https://www.mezzo-berkeley.com/",
+    "crop": {
+      "left": 125,
+      "top": 1475,
+      "width": 563,
+      "height": 190
+    },
+    "local": "./restaurants/7.png"
+  },
+  "8": {
+    "source": "https://images.squarespace-cdn.com/content/v1/578fdb9959cc68a958c278c3/1473973180930-YRZR370QIGBFMKVQEY0E/Asset+1.png?format=1500w",
+    "website": "https://www.jupiterbeer.com/",
+    "local": "./restaurants/8.png"
+  },
+  "9": {
+    "source": "https://images.getbento.com/accounts/4771a02641dbeb8c77cbdfeca1a53ff6/media/KXusbfkhTXypoZUhh3Af_Comal_Logo_RGB_WebRes.png",
+    "website": "https://www.comalberkeley.com/",
+    "local": "./restaurants/9.png"
+  },
+  "10": {
+    "source": "https://cdn.prod.website-files.com/679a5a89664463d8da922929/683a2dbba706563196daa87c_ippudo-logo3.png",
+    "website": "https://www.ippudous.com/",
+    "local": "./restaurants/10.png"
+  },
+  "11": {
+    "source": "https://doordash-static.s3-us-west-2.amazonaws.com/media/photosV2/b69390e4-8582-46e6-8ddd-ff865056d464-retina-large.png",
+    "website": "https://freshrollsf.com/en-US",
+    "local": "./restaurants/11.png"
+  },
+  "12": {
+    "source": "https://website-cdn.menusifu.com/wp-content/uploads/zlmalatang.us/2026/07/7151.png",
+    "website": "https://www.zlmalatang.us/",
+    "local": "./restaurants/12.png"
+  }
+}

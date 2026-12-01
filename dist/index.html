@@ -14,7 +14,7 @@
       <span id="collectionNote" class="topbar-note">ghibli / 10 films</span>
       <div class="header-actions">
         <button id="collectionButton" type="button" aria-expanded="false" aria-controls="collectionPanel">collection <span class="badge">10</span></button>
-        <button id="pairsButton" type="button" hidden>label groups</button>
+        <button id="pairsButton" type="button" hidden>select & label</button>
         <button id="mapButton" class="primary" type="button" hidden>view map ↗</button>
         <button id="personButton" class="quiet" type="button" hidden aria-label="Change participant"></button>
       </div>
@@ -28,7 +28,7 @@
         <div id="welcomeArtwork" class="welcome-films" aria-hidden="true"><img src="./posters/0.jpg" alt=""><img src="./posters/1.jpg" alt=""><img src="./posters/2.jpg" alt=""></div>
         <form id="nameForm" class="name-form">
           <h2>what’s your name?</h2>
-          <p id="welcomeCopy">start with small groups of Ghibli films.<br>name what connects them, then shape your own map.</p>
+          <p id="welcomeCopy">select items, add your own labels, and reuse items across connections.</p>
           <label class="sr-only" for="personName">your name</label>
           <input id="personName" maxlength="60" autocomplete="given-name" placeholder="your name" required>
           <button class="primary" type="submit">start exploring →</button>
@@ -66,7 +66,7 @@
           <p id="artworkNote" class="small-note">skip groups that don’t connect for you. a rating of zero adds no connection to that magnet. poster controls compare the artwork, not the film itself.</p>
           <div class="section-heading" hidden><span>your relationships</span><span id="connectionCount"></span></div>
           <div id="contributions" class="contributions" hidden></div>
-          <button id="clearPlacements" class="text-button" type="button" hidden>clear manual placements</button><br><button id="resetMagnets" class="text-button" type="button">reset magnet positions</button><br><button id="continuePairs" class="text-button" type="button">revisit groups →</button>
+          <button id="clearPlacements" class="text-button" type="button" hidden>clear manual placements</button><br><button id="resetMagnets" class="text-button" type="button">reset magnet positions</button><br><button id="continuePairs" class="text-button" type="button">select & label →</button>
         </aside>
         <div class="map-stage">
           <div id="map" class="map" tabindex="0" aria-label="Film relationship map. Pinch to zoom; drag the canvas to move."><div id="mapWorld" class="map-world"></div></div>
@@ -87,15 +87,18 @@
   <script src="./books.js"></script>
   <script src="./books-synopsis-scores.js"></script>
   <script src="./books-media-scores.js"></script>
+  <script src="./restaurants.js"></script>
   <script src="./collections.js"></script>
   <script src="./personal-similarity.js"></script>
   <script src="./theme-preferences.js"></script>
   <script src="./map-navigation.js"></script>
   <script src="./movie-layout.js"></script>
   <script src="./corrections.js"></script>
+  <script src="./auto-strengths.js"></script>
   <script src="./grouping.js"></script>
   <script src="./vendor/umap-js-1.4.0.min.js"></script>
   <script src="./umap-layout.js"></script>
   <script src="./app.js"></script>
+  <script src="./community.js"></script>
 </body>
 </html>

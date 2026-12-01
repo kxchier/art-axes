@@ -15,8 +15,20 @@
     }
     return groups.sort((a, b) => b.length - a.length || a[0] - b[0]);
   }
-  if (typeof module !== 'undefined') module.exports = { candidateGroups, ratingsFromRanking };
-  else root.FilmGrouping = { candidateGroups };
+  function assignSelection(magnets,label,members,count,id) {
+    label=label.trim();
+    const selected=[...new Set(members)].filter(i=>Number.isInteger(i)&&i>=0&&i<count);
+    if(!label||!selected.length)return null;
+    let magnet=magnets.find(m=>m.label.toLocaleLowerCase()===label.toLocaleLowerCase());
+    if(!magnet){magnet={id,label,aiAssist:false,ratings:Array(count).fill(0),groupMembers:[]};magnets.push(magnet);}
+    selected.forEach(i=>{if((magnet.inferred||[]).includes(i))magnet.ratings[i]=70;else magnet.ratings[i]=magnet.ratings[i]||70;});
+    magnet.manualRatings=[...new Set([...(magnet.manualRatings||[]),...selected])];
+    magnet.inferred=(magnet.inferred||[]).filter(i=>!selected.includes(i));
+    magnet.groupMembers=[...new Set([...(magnet.groupMembers||[]),...selected])];
+    return magnet;
+  }
+  if (typeof module !== 'undefined') module.exports = { candidateGroups, assignSelection, ratingsFromRanking };
+  else root.FilmGrouping = { candidateGroups, assignSelection };
 })(globalThis);
 
 function ratedMagnetTarget(profile, magnets, aliases) {
@@ -35,47 +47,58 @@ function ratedMagnetTarget(profile, magnets, aliases) {
     y: [...weights].reduce((s, [id, w]) => s + magnets.get(id).y * w, 0) / total
   };
 }
+function selectionState() {
+  session.selection ||= [];
+  session.selectionLabel ||= '';
+  return session.selection;
+}
 function renderGroups() {
-  if (!session.groups.length) session.groups = FilmGrouping.candidateGroups(synopsisData.scores, session.groupScale);
-  const index = Math.min(session.groupCursor, session.groups.length - 1);
-  session.groupCursor = index;
-  const group = session.groups[index];
-  const existing = session.magnets.find(m => m.id === `group-${session.groupScale}-${index}`);
-  $('groupView').innerHTML = `<div class="group-heading"><div><span class="eyebrow">01 / find a connection</span><h2>what brings these ${activeCollection.plural} together?</h2><p>a feeling, a theme, a world…</p></div><label class="group-scale">look at<select id="groupScale"><option value="3" ${session.groupScale === 3 ? 'selected' : ''}>broader groups</option><option value="5" ${session.groupScale === 5 ? 'selected' : ''}>smaller groups</option></select></label></div>
-    <div class="group-progress"><button id="prevGroup" class="quiet" ${index === 0 ? 'disabled' : ''}>← previous</button><span>group ${index + 1} / ${session.groups.length} · ${group.length} ${group.length === 1 ? activeCollection.singular : activeCollection.plural}</span><button id="nextGroup" class="quiet" ${index === session.groups.length - 1 ? 'disabled' : ''}>next →</button></div>
-    <div class="group-films ${group.length <= 2 ? 'group-films-small' : ''}" style="--group-count: ${group.length}">${group.map(i => `<article><img src="${films[i].poster}" alt="${escapeHTML(films[i].title)} ${activeCollection.imageWord}"><h3>${escapeHTML(films[i].title)}</h3><p>${films[i].year}</p><button class="text-button about-film" type="button" data-about-film="${i}" aria-label="About ${escapeHTML(films[i].title)}">about this ${activeCollection.singular}</button></article>`).join('')}</div>
-    <form id="groupForm" class="group-form"><label for="groupLabel">${group.length === 1 ? `what stands out about this ${activeCollection.singular}?` : 'how do these relate to you?'}</label><div><input id="groupLabel" maxlength="100" required placeholder="e.g. fluffy, finding your place, uneasy magic…" value="${escapeHTML(existing?.label || '')}"><button class="primary" type="submit">${existing ? 'edit' : 'make'} magnet →</button></div><p>next, rank these ${activeCollection.plural} within your theme.</p></form>
-    <div class="group-footer"><button id="skipGroup" class="text-button">${index === session.groups.length - 1 ? 'nothing in common / explore map ↗' : 'nothing in common / skip →'}</button><button id="exploreGroups" type="button">explore my map ↗</button></div>`;
-  $('groupScale').onchange = e => { session.groupScale = Number(e.target.value); session.groups = []; session.groupCursor = 0; save(); renderGroups(); };
-  $('prevGroup').onclick = () => moveGroup(-1);
-  $('nextGroup').onclick = () => moveGroup(1);
-  $('skipGroup').onclick = nextGroupOrMap;
-  $('exploreGroups').onclick = showMap;
-  $('groupForm').onsubmit = e => {
-    e.preventDefault();
-    const label = $('groupLabel').value.trim();
-    if (!label) return;
-    const magnet = existing || { id: `group-${session.groupScale}-${index}`, ratings: films.map((_, i) => group.includes(i) ? 70 : 0) };
-    magnet.label = label;
-    if (!existing) session.magnets.push(magnet);
-    save(); openGroupRanking(magnet.id, group);
+  const selected=selectionState();
+  $('groupView').innerHTML=`<div class="group-heading"><div><span class="eyebrow">01 / make your own connections</span><h2>what connects for you?</h2><p>select any ${activeCollection.plural}, then give them a label. reuse them in as many groups as you like.</p></div><button id="helpGroups" type="button" class="quiet">✧ help me</button></div>
+    <div class="selection-toolbar"><span id="selectionCount" aria-live="polite">${selected.length} selected / ${films.length} ${activeCollection.plural}</span><button id="clearSelection" class="text-button" type="button">clear selection</button></div>
+    <div id="groupSuggestion" class="group-suggestion" ${session.groupSuggestion?'':'hidden'}><span>${session.groupSuggestion?'a suggested connection — what would you call it? change the selection or add your own label.':''}</span><button id="anotherSuggestion" type="button" class="text-button">try another</button><button id="dismissSuggestion" type="button" class="text-button">dismiss</button></div>
+    <div class="selection-canvas" style="--selection-rows:${Math.ceil(films.length/7)};--selection-mobile-rows:${Math.ceil(films.length/4)}" role="group" aria-label="Choose ${activeCollection.plural}">${films.map((film,i)=>`<article class="selection-item ${selected.includes(i)?'selected':''}"><button type="button" class="select-item" data-select-item="${i}" aria-pressed="${selected.includes(i)}" aria-label="Select ${escapeHTML(film.title)}"><span class="selection-tick" aria-hidden="true">${selected.includes(i)?'✓':'+'}</span><img src="${film.poster}" alt="${escapeHTML(film.title)} ${activeCollection.imageWord}" draggable="false"><span class="selection-title">${escapeHTML(film.title)}</span><span class="selection-year">${film.year??'year unknown'}</span></button><button class="text-button about-film" type="button" data-about-film="${i}" aria-label="About ${escapeHTML(film.title)}">details</button></article>`).join('')}</div>
+    <form id="groupForm" class="group-form selection-form"><label for="groupLabel">give your selection a label</label><div><input id="groupLabel" maxlength="100" required placeholder="${isRestaurant?'e.g. my usual, worth the wait, only if I’m desperate…':'e.g. unlikely friendships, beautiful chaos…'}" value="${escapeHTML(session.selectionLabel)}"><button id="saveSelection" class="primary" type="submit" ${selected.length?'':'disabled'}>add label →</button></div><p id="selectionNotice" role="status">${session.selectionNotice?escapeHTML(session.selectionNotice):'unselected items stay at zero. open a label to adjust strengths or fill the rest with AI.'}</p></form>
+    <section class="selection-labels" aria-label="Your labels"><h3>your labels <span>${session.magnets.length}</span></h3>${session.magnets.length?session.magnets.map(m=>`<button type="button" class="selection-label" data-selection-label="${escapeHTML(m.id)}"><b>${escapeHTML(m.label)}</b><span>${MapCorrections.members(m,films.length).length} ${activeCollection.plural} · edit strengths ↗</span></button>`).join(''):'<p>your labels will appear here. an item can belong to several labels.</p>'}</section>
+    <div class="group-footer"><span>keep making connections, or explore whenever you’re ready.</span><button id="exploreGroups" type="button">explore my map ↗</button></div>`;
+  $('groupLabel').oninput=e=>{session.selectionLabel=e.target.value;save();};
+  $('groupView').querySelectorAll('[data-select-item]').forEach(button=>button.onclick=()=>{
+    const i=Number(button.dataset.selectItem),index=session.selection.indexOf(i);
+    if(index<0)session.selection.push(i);else session.selection.splice(index,1);
+    session.selectionNotice='';session.groupSuggestion=false;save();renderGroups();
+    $('groupView').querySelector(`[data-select-item="${i}"]`).focus({preventScroll:true});
+  });
+  $('clearSelection').onclick=()=>{session.selection=[];session.groupSuggestion=false;save();renderGroups();};
+  $('helpGroups').onclick=$('anotherSuggestion').onclick=()=>{
+    const groups=FilmGrouping.candidateGroups(synopsisData.scores,Math.min(session.groupScale,films.length));
+    const index=(session.suggestionCursor||0)%groups.length;
+    session.selection=groups[index].slice();session.suggestionCursor=index+1;session.groupSuggestion=true;session.selectionNotice='';save();renderGroups();
+  };
+  $('dismissSuggestion').onclick=()=>{session.groupSuggestion=false;session.selection=[];save();renderGroups();};
+  $('exploreGroups').onclick=showMap;
+  $('groupView').querySelectorAll('[data-selection-label]').forEach(button=>button.onclick=()=>openRatings(button.dataset.selectionLabel));
+  $('groupForm').onsubmit=e=>{
+    e.preventDefault();const label=session.selectionLabel.trim(),members=[...new Set(session.selection)];
+    if(!label||!members.length)return;
+    const existing=session.magnets.find(m=>m.label.toLocaleLowerCase()===label.toLocaleLowerCase());
+    const magnet=FilmGrouping.assignSelection(session.magnets,label,members,films.length,`selection-${Date.now()}`);
+    members.forEach(i=>delete session.itemPositions[i]);
+    session.selection=[];session.selectionLabel='';session.groupSuggestion=false;
+    session.selectionNotice=`${existing?'updated':'added'} “${magnet.label}” · select any items to make another connection.`;
+    mapPositions=null;magnetSignature='';save();render();$('groupLabel').focus({preventScroll:true});
   };
 }
-function moveGroup(offset) { session.groupCursor += offset; save(); renderGroups(); }
-function nextGroupOrMap() {
-  if (session.groupCursor < session.groups.length - 1) moveGroup(1);
-  else showMap();
-}
+function nextGroupOrMap() { renderGroups(); }
 function openRatings(id, advance = false, options = {}) {
   const magnets=(options.magnetIds||[id]).map(key=>session.magnets.find(m=>m.id===key)).filter(Boolean);
   if(!magnets.length)return;
-  const dialog=$('ratingsDialog'),draft=magnets.map(m=>m.ratings.slice()),names=magnets.map(m=>m.label),expanded=new Set();
+  const dialog=$('ratingsDialog'),draft=magnets.map(m=>m.ratings.slice()),names=magnets.map(m=>m.label),expanded=new Set(),touched=magnets.map(()=>new Set());
   const initialMembers=magnets.map(m=>MapCorrections.members(m,films.length));
   const renderEditor=()=>{
-    dialog.innerHTML=`<div class="panel-heading"><span>connection strengths</span><button id="closeRatings" class="quiet" aria-label="Close ratings">×</button></div><h2>${magnets.length===1?`how “${escapeHTML(names[0])}” is each ${activeCollection.singular}?`:'adjust this magnet’s connections'}</h2><p class="rating-intro">adjust each connection from not at all to very much.</p>${magnets.map((magnet,mi)=>{
-      const all=expanded.has(mi)||!initialMembers[mi].length;
+    dialog.innerHTML=`<div class="panel-heading"><span>connection strengths</span><button id="closeRatings" class="quiet" aria-label="Close ratings">×</button></div><h2>${magnets.length===1?`how “${escapeHTML(names[0])}” is each ${activeCollection.singular}?`:'adjust this magnet’s connections'}</h2><p class="rating-intro">Labels start manual only. Leave items at zero, or choose AI assistance for unassigned items. Saving confirms every slider, including zeros.</p>${magnets.map((magnet,mi)=>{
+      const all=true;
       const items=all?films.map((_,i)=>i):initialMembers[mi];
-      return `<section class="magnet-rating-section"><label class="rename-magnet">magnet label<input data-rating-name="${mi}" maxlength="100" value="${escapeHTML(names[mi])}"></label><p class="rating-scope">${items.length} ${all?'in the collection':'associated '+activeCollection.plural}${!all&&items.length<films.length?` · <button type="button" class="text-button" data-expand-ratings="${mi}">add other ${activeCollection.plural}</button>`:''}</p><div class="rating-list">${items.map(i=>`<label class="rating-row"><img src="${films[i].poster}" alt=""><span>${escapeHTML(films[i].title)}<span class="rating-endpoints"><span>not at all</span><span>very much</span></span><input aria-label="${escapeHTML(films[i].title)} connection to ${escapeHTML(magnet.label)}" type="range" min="0" max="100" value="${draft[mi][i]}" data-rating="${i}" data-rating-magnet="${mi}"></span><output>${draft[mi][i]}</output></label>`).join('')}</div></section>`;
+      return `<section class="magnet-rating-section"><label class="rename-magnet">magnet label<input data-rating-name="${mi}" maxlength="100" value="${escapeHTML(names[mi])}"></label><p class="rating-mode">${magnet.aiAssist?'AI-assisted':'manual only'} · <button type="button" class="text-button" data-fill-ai="${mi}">fill remaining with AI</button>${magnet.aiAssist?` · <button type="button" class="text-button" data-manual-only="${mi}">switch to manual only</button>`:''}</p><p class="rating-scope">${items.length} ${all?'in the collection':'associated '+activeCollection.plural}${!all&&items.length<films.length?` · <button type="button" class="text-button" data-expand-ratings="${mi}">add other ${activeCollection.plural}</button>`:''}</p><div class="rating-list">${items.map(i=>`<label class="rating-row"><img src="${films[i].poster}" alt=""><span>${escapeHTML(films[i].title)} <small class="strength-origin">${(magnet.inferred||[]).includes(i)?'AI-filled':(magnet.manualRatings||magnet.groupMembers||[]).includes(i)?'you':magnet.aiAssist?'AI pending':'unassigned'}</small><span class="rating-endpoints"><span>not at all</span><span>very much</span></span><input aria-label="${escapeHTML(films[i].title)} connection to ${escapeHTML(magnet.label)}" type="range" min="0" max="100" value="${draft[mi][i]}" data-rating="${i}" data-rating-magnet="${mi}"></span><output>${draft[mi][i]}</output></label>`).join('')}</div></section>`;
     }).join('')}<div class="dialog-actions">${options.themeId?'<button id="ratingThemeSettings" class="quiet" type="button">theme settings</button>':''}${magnets.length===1?'<button id="deleteRatedMagnet" class="quiet" type="button">delete magnet</button>':''}<button id="saveRatings" class="primary" type="button">save & update map →</button></div>`;
     $('closeRatings').onclick=()=>dialog.close();
     if(options.themeId)$('ratingThemeSettings').onclick=()=>{dialog.close();inspectTheme(options.themeId,true);};
@@ -84,7 +107,8 @@ function openRatings(id, advance = false, options = {}) {
       if(names.some(name=>!name.trim())){dialog.querySelector('[data-rating-name]').focus();return;}
       magnets.forEach((magnet,mi)=>{
         draft[mi].forEach((rating,i)=>{
-          if(rating!==magnet.ratings[i]){MapCorrections.setRating(magnet,i,rating);delete session.itemPositions[i];}
+          if(rating!==magnet.ratings[i]||touched[mi].has(i))delete session.itemPositions[i];
+          MapCorrections.setRating(magnet,i,rating);
         });
         magnet.label=names[mi].trim();
       });
@@ -97,9 +121,27 @@ function openRatings(id, advance = false, options = {}) {
     if(e.target.dataset.ratingName!==undefined){names[Number(e.target.dataset.ratingName)]=e.target.value;return;}
     if(e.target.dataset.rating===undefined)return;
     const mi=Number(e.target.dataset.ratingMagnet),i=Number(e.target.dataset.rating);
-    draft[mi][i]=Number(e.target.value);e.target.closest('label').querySelector('output').textContent=e.target.value;
+    touched[mi].add(i);draft[mi][i]=Number(e.target.value);e.target.closest('label').querySelector('output').textContent=e.target.value;
   };
   dialog.onclick=e=>{const button=e.target.closest('[data-expand-ratings]');if(button){expanded.add(Number(button.dataset.expandRatings));renderEditor();}};
+  const syncEstimates=()=>{
+    if(!dialog.open)return;
+    magnets.forEach((magnet,mi)=>{for(const i of magnet.inferred||[])if(!touched[mi].has(i))draft[mi][i]=magnet.ratings[i];});
+    renderEditor();
+  };
+  document.addEventListener('ai-strengths-ready',syncEstimates);
+  dialog.addEventListener('close',()=>document.removeEventListener('ai-strengths-ready',syncEstimates),{once:true});
+  dialog.onclick=e=>{
+    const fill=e.target.closest('[data-fill-ai]'),manual=e.target.closest('[data-manual-only]');
+    if(!fill&&!manual)return;
+    const mi=Number((fill||manual).dataset[fill?'fillAi':'manualOnly']),magnet=magnets[mi];
+    if(!names[mi].trim())return;
+    magnet.label=names[mi].trim();
+    draft[mi].forEach((rating,i)=>{if(touched[mi].has(i)||(!(magnet.inferred||[]).includes(i)&&rating>0))MapCorrections.setRating(magnet,i,rating);});
+    magnet.aiAssist=!!fill;
+    save();refreshPersonalProfiles();mapPositions=null;renderEditor();
+    if(session.view==='map')drawMap();
+  };
   renderEditor();dialog.showModal();
 }
 function renderRatingLinks() {
@@ -114,7 +156,7 @@ function initGroups() {
     const button = event.target.closest('[data-about-film]');
     if (!button) return;
     const film = films[Number(button.dataset.aboutFilm)];
-    about.innerHTML = `<div class="panel-heading"><h2 id="filmAboutTitle">${escapeHTML(film.title)}</h2><button id="closeFilmAbout" class="quiet" type="button" aria-label="Close ${activeCollection.singular} details">×</button></div><div class="film-about-content"><img src="${film.poster}" alt="${escapeHTML(film.title)} ${activeCollection.imageWord}"><div><p class="film-about-meta">${film.year} / ${escapeHTML(itemCreator(film))}</p><p>${escapeHTML(film.synopsis)}</p></div></div>`;
+    about.innerHTML = `<div class="panel-heading"><h2 id="filmAboutTitle">${escapeHTML(film.title)}</h2><button id="closeFilmAbout" class="quiet" type="button" aria-label="Close ${activeCollection.singular} details">×</button></div><div class="film-about-content"><img src="${film.poster}" alt="${escapeHTML(film.title)} ${activeCollection.imageWord}"><div><p class="film-about-meta">${film.year ?? 'year unknown'} / ${escapeHTML(itemCreator(film))}</p>${isRestaurant ? restaurantDetails(film) : `<p>${escapeHTML(film.synopsis)}</p>`}</div></div>`;
     $('closeFilmAbout').onclick = () => about.close();
     about.showModal();
   });
@@ -124,7 +166,7 @@ function initGroups() {
   const dialog = document.createElement('dialog'); dialog.id = 'ratingsDialog'; dialog.className = 'ratings-dialog'; document.body.append(dialog);
   $('ratingLinks').onclick = e => { const button = e.target.closest('[data-rating-link]'); if (button) openRatings(button.dataset.ratingLink); };
   $('addMagnet').onclick = () => {
-    const magnet = {id: `custom-${Date.now()}`, label: 'new connection', ratings: films.map(() => 0)};
+    const magnet = {id: `custom-${Date.now()}`, label: 'new connection', aiAssist:false, ratings: films.map(() => 0)};
     session.magnets.push(magnet); save(); openRatings(magnet.id);
   };
 }

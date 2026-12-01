@@ -4,8 +4,9 @@ const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({
 }[char]));
 // Group-based sessions start fresh; never migrate pairwise participant evidence.
 const STORAGE_KEY = CollectionCatalog.storageKey(activeCollection.id);
-const itemCreator = item => item.author || item.director;
-const sources = [
+const itemCreator = item => item.cuisine?.join(" / ") || item.author || item.director;
+const isRestaurant = activeCollection.id === 'berkeley';
+const sources = isRestaurant ? RestaurantCollection.sources : [
   ['personal', 'personal label meaning', `similar labels combine into shared theme magnets. each ${activeCollection.singular} is pulled toward its themes.`],
   ['metadata', 'factual metadata', `shared ${activeCollection.creatorWord} + ${activeCollection.id === 'english' ? 'first-publication' : 'release'}-year proximity.`],
   ['synopsis', 'synopsis similarity', 'meaning of the short plot summaries (MiniLM).'],
@@ -14,12 +15,16 @@ const sources = [
   ['clip', `${activeCollection.imageWord} meaning · CLIP`, `learned image features: subjects, scenes and concepts in the ${activeCollection.imageWord}s.`]
 ];
 
-// Round-robin ordering visits all ten films in every round, without repeating a pair.
+// Round-robin ordering supports odd collections with a bye, without self-pairs.
 function makePairs() {
   const ring = Array.from({ length: films.length }, (_, i) => i);
+  if(ring.length % 2)ring.push(null);
   const result = [];
-  for (let round = 0; round < films.length - 1; round++) {
-    for (let i = 0; i < films.length / 2; i++) result.push([ring[i], ring[ring.length - 1 - i]]);
+  for (let round = 0; round < ring.length - 1; round++) {
+    for (let i = 0; i < ring.length / 2; i++) {
+      const a=ring[i],b=ring[ring.length-1-i];
+      if(a!==null && b!==null)result.push([a,b]);
+    }
     ring.splice(1, 0, ring.pop());
   }
   return result;
@@ -27,7 +32,7 @@ function makePairs() {
 const pairs = makePairs();
 const pairKey = (a, b) => [a, b].sort((x, y) => x - y).join('-');
 const blankSession = name => ({
-  name, answers: {}, cursor: 0, view: 'groups', umap: { nNeighbors: 4, minDist: .2, seed: 42 }, groups: [], groupCursor: 0, groupScale: 3, magnets: [], weights: { personal: 60, metadata: 15, synopsis: 25, title: 0, visual: 0, clip: 0 }, magnetPositions: {}, themeSeparations: [], themeMerges: [], magnetCount: null, showMagnets: true, itemPositions: {}
+  name, selection: [], selectionLabel: '', suggestionCursor: 0, yelpRatings: {}, answers: {}, cursor: 0, view: 'groups', umap: { nNeighbors: 4, minDist: .2, seed: 42 }, groups: [], groupCursor: 0, groupScale: 3, magnets: [], weights: isRestaurant ? {personal:60,cuisine:25,price:10,year:5,yelp:0} : { personal: 60, metadata: 15, synopsis: 25, title: 0, visual: 0, clip: 0 }, magnetPositions: {}, themeSeparations: [], themeMerges: [], magnetCount: null, showMagnets: true, itemPositions: {}
 });
 let storage = { active: '', sessions: {} };
 let storageAvailable = true;
@@ -39,6 +44,10 @@ try {
     for (const [key, session] of Object.entries(saved.sessions)) {
       if (!session || typeof session.name !== 'string') continue;
       const clean = blankSession(session.name.slice(0, 60));
+      if(isRestaurant && session.yelpRatings) for(const item of films) {
+        const rating=session.yelpRatings[item.title];
+        if(Number.isFinite(rating?.value)&&rating.value>=1&&rating.value<=5)clean.yelpRatings[item.title]={value:rating.value,entered:String(rating.entered||'')};
+      }
       for (const [source] of sources) {
         if (Number.isFinite(session.weights?.[source])) clean.weights[source] = Math.max(0, Math.min(100, session.weights[source]));
       }
@@ -57,12 +66,16 @@ try {
         }
       }
       clean.showMagnets = session.showMagnets !== false;
+      if(isRestaurant && !RestaurantCollection.hasRatings(clean.yelpRatings))clean.weights.yelp=0;
       clean.cursor = Number.isInteger(session.cursor) ? Math.max(0, Math.min(45, session.cursor)) : 0;
       clean.view = ['map', 'groups'].includes(session.view) ? session.view : 'groups';
       clean.umap = UmapLayout.settings(session.umap, films.length);
       clean.groupScale = session.groupScale === 5 ? 5 : 3;
       clean.groupCursor = Number.isInteger(session.groupCursor) ? Math.max(0, Math.min(5, session.groupCursor)) : 0;
-      clean.magnets = Array.isArray(session.magnets) ? session.magnets.filter(m => m && typeof m.id === 'string' && typeof m.label === 'string' && Array.isArray(m.ratings)).slice(0, 100).map(m => ({id: m.id, label: m.label.slice(0, 100), ratings: films.map((_, i) => Number.isFinite(m.ratings[i]) ? Math.max(0, Math.min(100, m.ratings[i])) : 0), groupMembers: Array.isArray(m.groupMembers) ? [...new Set(m.groupMembers.filter(i => Number.isInteger(i) && i >= 0 && i < films.length))] : [], rankOrder: Array.isArray(m.rankOrder) ? [...new Set(m.rankOrder.filter(i => Number.isInteger(i) && i >= 0 && i < films.length))] : []})) : [];
+      clean.magnets = Array.isArray(session.magnets) ? session.magnets.filter(m => m && typeof m.id === 'string' && typeof m.label === 'string' && Array.isArray(m.ratings)).slice(0, 100).map(m => ({id: m.id, label: m.label.slice(0, 100), aiAssist: m.aiAssist===true, inferred: Array.isArray(m.inferred)?m.inferred.filter(i=>Number.isInteger(i)&&i>=0&&i<films.length):[], manualRatings: Array.isArray(m.manualRatings)?m.manualRatings.filter(i=>Number.isInteger(i)&&i>=0&&i<films.length):[], ratings: films.map((_, i) => Number.isFinite(m.ratings[i]) ? Math.max(0, Math.min(100, m.ratings[i])) : 0), groupMembers: Array.isArray(m.groupMembers) ? [...new Set(m.groupMembers.filter(i => Number.isInteger(i) && i >= 0 && i < films.length))] : [], rankOrder: Array.isArray(m.rankOrder) ? [...new Set(m.rankOrder.filter(i => Number.isInteger(i) && i >= 0 && i < films.length))] : []})) : [];
+      clean.selection=Array.isArray(session.selection)?[...new Set(session.selection.filter(i=>Number.isInteger(i)&&i>=0&&i<films.length))]:[];
+      clean.selectionLabel=typeof session.selectionLabel==='string'?session.selectionLabel.slice(0,100):'';
+      clean.suggestionCursor=Number.isInteger(session.suggestionCursor)?Math.max(0,session.suggestionCursor):0;
       clean.groups = Array.isArray(session.groups) ? session.groups.filter(g => Array.isArray(g) && g.every(i => Number.isInteger(i) && i >= 0 && i < films.length)) : [];
       sessions[key] = clean;
     }
@@ -148,6 +161,10 @@ let labelServerError = '';
 const localLabelServer = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 
 function refreshPersonalProfiles(retry = false) {
+  const itemTexts=films.map(item=>`${item.title}: ${item.cuisine?.join(', ')||''} ${item.synopsis}`.slice(0,100));
+  let filled=false;
+  for(const magnet of session.magnets)filled=AutoStrengths.fill(magnet,itemTexts,embeddings,PersonalSimilarity.normalizeLabel)||filled;
+  if(filled){mapPositions=null;magnetSignature='';save();document.dispatchEvent(new Event('ai-strengths-ready'));}
   const relations = relationships();
   const signature = JSON.stringify([relations, session.magnets]);
   if (profileSignature !== signature) {
@@ -165,7 +182,8 @@ function refreshPersonalProfiles(retry = false) {
     personalScores.clear();
   }
   const labels = [...new Set(personalProfiles.flatMap(profile => [...profile.keys()]))];
-  const missing = labels.filter(label => !embeddings.has(label));
+  const inferenceInputs=session.magnets.some(m=>m.aiAssist)?[...session.magnets.filter(m=>m.aiAssist).map(m=>PersonalSimilarity.normalizeLabel(m.label)),...itemTexts]:[];
+  const missing = [...new Set([...labels,...inferenceInputs])].filter(label => !embeddings.has(label));
   if (!missing.length) {
     labelStatus = labels.length ? 'personal labels: semantic comparison ready' : 'add personal labels to shape the map';
     labelError = false;
@@ -238,6 +256,7 @@ function receiveLabels(data) {
     requestedSignature = '';
   }
   if (data.type === 'error') failLabels(data.message);
+  if(data.type==='result'&&session)render();
   updatePersonalMap();
 }
 function startBrowserLabels(id, labels, serverError = '') {
@@ -334,14 +353,14 @@ function render() {
   $('personButton').hidden = !session;
   if (!session) {
     $('phase').textContent = '01 / discover connections';
-    $('progressText').textContent = 'your interpretation, one group at a time';
+    $('progressText').textContent = 'your interpretation, your connections';
     return;
   }
   $('personButton').textContent = session.name;
   $('phase').textContent = session.view === 'map' ? `${session.name}’s map` : `${session.name} / relating ${activeCollection.plural}`;
   $('progressText').textContent = storageAvailable && session.view === 'map' ? `${session.magnets.length} personal magnets · ${activeCollection.shortName} / ${films.length} ${activeCollection.plural}` : storageAvailable ? `${reviewedCount()} / 45 pairs visited · ${relationships().length} connections` : 'storage unavailable / saved for this visit only';
   if (session.view === 'groups') {
-    $('phase').textContent = '01 / label groups → 02 / rank within groups → 03 / explore';
+    $('phase').textContent = '01 / select items → 02 / add labels → 03 / explore';
     $('progressText').textContent = `${session.magnets.length} personal magnets · ${activeCollection.shortName} / ${films.length} ${activeCollection.plural}`;
   }
   refreshPersonalProfiles();
@@ -355,7 +374,7 @@ function renderPair() {
   const answer = session.answers[pairKey(a, b)];
   $('pairNumber').textContent = `pair ${String(session.cursor + 1).padStart(2, '0')} / 45`;
   $('previousPair').disabled = session.cursor === 0;
-  $('pairFilms').innerHTML = [a, b].map((i, side) => `${side ? '<span class="pair-bridge" aria-hidden="true">↔</span>' : ''}<article class="pair-film">${poster(i)}<h3>${escapeHTML(films[i].title)}</h3><p>${films[i].year} / ${escapeHTML(itemCreator(films[i]))}</p></article>`).join('');
+  $('pairFilms').innerHTML = [a, b].map((i, side) => `${side ? '<span class="pair-bridge" aria-hidden="true">↔</span>' : ''}<article class="pair-film">${poster(i)}<h3>${escapeHTML(films[i].title)}</h3><p>${films[i].year ?? 'year unknown'} / ${escapeHTML(itemCreator(films[i]))}</p></article>`).join('');
   $('relationship').value = answer?.label || '';
   $('savePair').textContent = answer?.label ? 'update & next →' : 'save & next →';
   $('skipPair').textContent = answer?.label ? 'keep & next' : 'skip this pair';
@@ -436,8 +455,9 @@ $('participantForm').onsubmit = event => {
   $('participantDialog').close();
   openParticipant(name);
 };
-$('collection').innerHTML = films.map((film, i) => `<figure>${poster(i)}<figcaption>${escapeHTML(film.title)}</figcaption><small>${film.year}</small></figure>`).join('');
+$('collection').innerHTML = films.map((film, i) => `<figure>${poster(i)}<figcaption>${escapeHTML(film.title)}</figcaption><small>${film.year ?? 'year unknown'}</small></figure>`).join('');
 $('collectionButton').onclick = () => {
+  if(isRestaurant && session)renderRestaurantRatings();
   $('collectionPanel').hidden = !$('collectionPanel').hidden;
   $('collectionButton').setAttribute('aria-expanded', String(!$('collectionPanel').hidden));
 };
@@ -448,6 +468,7 @@ $('closeCollection').onclick = () => {
 
 // Personal label vectors run locally in a worker; public synopsis vectors were precomputed.
 function evidence(a, b) {
+  if(isRestaurant) return {personal:personalEvidence(a,b).score,personalDetails:personalEvidence(a,b),...Object.fromEntries(sources.filter(([key])=>key!=='personal').map(([key])=>[key,key==='yelp'&&!RestaurantCollection.hasRatings(session.yelpRatings)?null:RestaurantCollection.score(key,films[a],films[b],session.yelpRatings)]))};
   return {
     personal: personalEvidence(a, b).score,
     personalDetails: personalEvidence(a, b),
@@ -475,9 +496,9 @@ function computePositions() {
   const targets = personalProfiles.map(profile => ratedMagnetTarget(profile, magnets, themeByLabel));
   const result = UmapLayout.layoutMovies({
     umap: session.umap,
-    metadata: films.map((_, a) => films.map((_, b) => evidence(a, b).metadata)),
+    metadata: isRestaurant ? synopsisData.scores : films.map((_, a) => films.map((_, b) => evidence(a, b).metadata)),
     synopsis: synopsisData.scores,
-    scoreMatrices: Object.fromEntries(Object.entries(mediaData.sources).map(([key,source])=>[key,source.scores])),
+    scoreMatrices: isRestaurant ? RestaurantCollection.matrices(session.yelpRatings) : Object.fromEntries(Object.entries(mediaData.sources).map(([key,source])=>[key,source.scores])),
     weights: session.weights, targets,
     width: $('mapWorld').clientWidth || 1000, height: $('mapWorld').clientHeight || 760,
     cardWidth: matchMedia('(max-width: 700px)').matches ? 55 : 78,
@@ -488,9 +509,10 @@ function computePositions() {
   return corrected.positions;
 }
 function renderMapView() {
+  if(isRestaurant) renderRestaurantRatings();
   $('clearPlacements').hidden=!Object.keys(session.itemPositions).length;
   $('mapTitle').textContent = `${session.name}’s map`;
-  $('sliders').innerHTML = sources.map(([key, title, description]) => `<div class="source"><label for="weight-${key}">${title}<output id="out-${key}">${session.weights[key]}</output></label><input id="weight-${key}" data-weight="${key}" type="range" min="0" max="100" value="${session.weights[key]}"><p>${description}</p></div>`).join('');
+  $('sliders').innerHTML = sources.map(([key, title, description]) => `<div class="source"><label for="weight-${key}">${title}<output id="out-${key}">${session.weights[key]}</output></label><input ${isRestaurant && key==='yelp' && !RestaurantCollection.hasRatings(session.yelpRatings) ? 'disabled' : ''} id="weight-${key}" data-weight="${key}" type="range" min="0" max="100" value="${session.weights[key]}"><p>${description}</p></div>`).join('');
   renderUmapControls();
   renderRatingLinks();
   const relations = relationships();
@@ -689,6 +711,7 @@ $('inspectorContent').onclick = event => {
 function inspect(a, b) {
   inspection = [a, b];
   const values = evidence(a, b), x = films[a], y = films[b];
+  if(isRestaurant) { inspectRestaurants(a,b,values); return; }
   $('inspectorContent').innerHTML = `<div class="inspect-pair">${poster(a)}${poster(b)}</div><h2>${escapeHTML(x.title)} ↔ ${escapeHTML(y.title)}</h2><p>combined affinity: ${Math.round(affinity(a, b) * 100)} / 100. this is a pairwise summary. UMAP proposes a computational layout; your ratings then pull films toward personal theme magnets. UMAP emphasizes neighborhoods, so map distances are not exact similarity scores. Dotted leaders mark artwork moved away from its semantic position to prevent overlap.</p>
     <section class="source-block"><h3>personal label meaning / ${values.personal === null ? 'not available' : Math.round(values.personal * 100)}</h3><p>your group themes and per-film strengths supply each film’s personal magnets. similar labels are combined into shared themes; theme magnets cluster using label meaning and the movies that share them. each film is pulled toward the average position of its own magnets; enabled text, metadata and poster comparisons also influence it.</p>
       <div class="label-profiles"><div><h4>${escapeHTML(x.title)}</h4>${profileHTML(a)}</div><div><h4>${escapeHTML(y.title)}</h4>${profileHTML(b)}</div></div>
@@ -727,7 +750,7 @@ $('map').onkeydown = event => {
     const film=Number(item.dataset.film),old=session.itemPositions[film]?{...session.itemPositions[film]}:null;
     const p=old||{x:mapPositions[film].x/100,y:mapPositions[film].y/100},step=event.shiftKey ? .04 : .01;
     session.itemPositions[film]={x:p.x+(event.key==='ArrowRight'?step:event.key==='ArrowLeft'?-step:0),y:p.y+(event.key==='ArrowDown'?step:event.key==='ArrowUp'?-step:0)};
-    mapPositions=null;save();drawMap();showPlacementCorrection(film,{before:old});
+    commitItemMove(film,p,session.itemPositions[film],old);
     $('mapWorld').querySelector(`[data-film="${film}"]`).focus();
     return;
   }
@@ -840,7 +863,7 @@ $('map').onpointerdown = event => {
   if(item) {
     itemMoved=false;
     const rect=item.getBoundingClientRect(),film=Number(item.dataset.film);
-    itemDrag={film,startX:event.clientX,startY:event.clientY,offsetX:event.clientX-(rect.left+rect.width/2),offsetY:event.clientY-(rect.top+rect.height/2),before:session.itemPositions[film]?{...session.itemPositions[film]}:null,position:null};
+    itemDrag={film,startX:event.clientX,startY:event.clientY,offsetX:event.clientX-(rect.left+rect.width/2),offsetY:event.clientY-(rect.top+rect.height/2),before:session.itemPositions[film]?{...session.itemPositions[film]}:null,from:{x:mapPositions[film].x/100,y:mapPositions[film].y/100},position:null};
     $('map').setPointerCapture(event.pointerId);event.preventDefault();return;
   }
   if (event.target.closest('button, [data-pair]')) return;
@@ -895,8 +918,7 @@ function endDrag(event) {
     const finished=itemDrag;itemDrag=null;
     $('mapWorld').classList.remove('item-dragging');
     if(itemMoved&&finished.position&&event?.type==='pointerup') {
-      session.itemPositions[finished.film]=finished.position;
-      mapPositions=null;save();drawMap();showPlacementCorrection(finished.film,{before:finished.before});
+      commitItemMove(finished.film,finished.from,finished.position,finished.before);
     } else if(itemMoved){mapPositions=null;drawMap();}
   }
   const clickedTheme = magnetDrag && !magnetMoved && event?.type === 'pointerup' ? magnetDrag : null;
@@ -977,11 +999,13 @@ function initCollections() {
   $('collectionSelect').innerHTML = collectionRegistry.map(c=>`<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('');
   $('collectionSelect').value = activeCollection.id;
   $('collectionCredits').innerHTML = activeCollection.sourceNote;
+  if(isRestaurant) document.body.classList.add('restaurant-collection');
   $('collectionPanel').setAttribute('aria-label', `${activeCollection.shortName} collection`);
   $('magnetCountDescription').textContent = `fewer magnets group labels into broader themes and rearrange the ${activeCollection.plural}.`;
-  $('artworkNote').textContent = `skip groups that don’t connect for you. a rating of zero adds no connection to that magnet. ${activeCollection.imageWord} controls compare the artwork, not the ${activeCollection.singular} itself.`;
+  $('artworkNote').textContent = `select items and label what connects them. a rating of zero adds no connection to that magnet. ${activeCollection.imageWord} controls compare the artwork, not the ${activeCollection.singular} itself.`;
+  if(isRestaurant) $('artworkNote').textContent='Name what connects these places to you: study breaks, comfort food, date nights, or anything else. Adjust cuisine, price, year and Yelp influences on the map.';
   $('hoverHint').textContent = `hover a ${activeCollection.imageWord} for lines / tap on touch`;
-  $('welcomeCopy').innerHTML = `start with small groups of ${activeCollection.id === 'english' ? 'English books' : 'Ghibli films'}.<br>name what connects them, then shape your own map.`;
+  $('welcomeCopy').innerHTML = `explore ${activeCollection.name}.<br>select items, add your own labels, and reuse items across connections.`;
   $('welcomeArtwork').innerHTML = films.slice(0,3).map(f=>`<img src="${f.poster}" alt="">`).join('');
   $('map').setAttribute('aria-label', `${activeCollection.singular} relationship map. Pinch to zoom; drag the canvas to move.`);
   $('collectionSelect').onchange = event => {
@@ -998,37 +1022,42 @@ function initCollections() {
   if (name) openParticipant(name);
 }
 
+function commitItemMove(film,from,to,before) {
+  const positions=getMagnets();
+  const themes=themeGroups.map(theme=>({...positions.get(theme.id),labels:theme.labels}));
+  const updates=MapCorrections.movementRatings(film,from,to,themes,session.magnets,$('mapWorld').clientWidth,$('mapWorld').clientHeight);
+  for(const change of updates)MapCorrections.setRating(session.magnets.find(m=>m.id===change.id),film,change.after);
+  delete session.itemPositions[film];
+  mapPositions=null;magnetSignature='';save();render();
+  showPlacementCorrection(film,{before,updates});
+}
 function showPlacementCorrection(film, options={}) {
-  const point=session.itemPositions[film];
-  if(!point)return;
-  const magnets=getMagnets();
-  const themes=themeGroups.map(theme=>({...magnets.get(theme.id),labels:theme.labels}));
-  const suggestions=MapCorrections.suggest(film,point,themes,session.magnets,$('mapWorld').clientWidth,$('mapWorld').clientHeight);
-  correctionDraft={film,options,suggestions};
-  const panel=$('placementCorrection');
+  if(!session.itemPositions[film]&&!Object.hasOwn(options,'before'))return;
+  const updates=options.updates||[],panel=$('placementCorrection');
   panel.hidden=false;
-  panel.innerHTML=`<div class="panel-heading"><strong>${escapeHTML(films[film].title)} · placed by you</strong><button id="keepPlacement" class="quiet" type="button" aria-label="Keep placement and close">×</button></div>${suggestions.length?`<p>make its connection to this nearby magnet stronger?</p>${suggestions.length>1?`<select id="placementMagnet" aria-label="Magnet to update">${suggestions.map(s=>`<option value="${escapeHTML(s.id)}">${escapeHTML(s.label)}</option>`).join('')}</select>`:`<p class="placement-label">${escapeHTML(suggestions[0].label)}</p>`}<label class="placement-strength" for="placementStrength"><span id="placementBefore">${suggestions[0].before} →</span><output id="placementAfter">${suggestions[0].after}</output></label><input id="placementStrength" type="range" min="0" max="100" value="${suggestions[0].after}" aria-label="Suggested personal connection strength">`:'<p>your position is saved. global influences and connection strengths are unchanged.</p>'}<div class="placement-actions">${suggestions.length?'<button id="applyPlacementRating" class="primary" type="button">update connection</button>':''}${Object.hasOwn(options,'before')?'<button id="undoPlacement" type="button">undo move</button>':''}<button id="releasePlacement" type="button">let map place it</button></div>`;
+  panel.innerHTML=`<div class="panel-heading"><strong>${escapeHTML(films[film].title)} · connections updated</strong><button id="keepPlacement" class="quiet" type="button" aria-label="Close placement details">×</button></div>${updates.length?`<p>personal label strengths updated</p>${updates.map(change=>`<p class="placement-label">${escapeHTML(change.label)}: ${change.before} → ${change.after}</p>`).join('')}`:'<p>no personal label strengths changed for this move.</p>'}<p>this object follows its personal magnets as you move them.</p><div class="placement-actions">${Object.hasOwn(options,'before')?'<button id="undoPlacement" type="button">undo move</button>':''}${session.itemPositions[film]?'<button id="releasePlacement" type="button">let map place it</button>':''}</div>`;
   $('keepPlacement').onclick=()=>{panel.hidden=true;correctionDraft=null;};
-  $('releasePlacement').onclick=()=>{delete session.itemPositions[film];panel.hidden=true;correctionDraft=null;mapPositions=null;save();drawMap(true);};
+  if($('releasePlacement'))$('releasePlacement').onclick=()=>{delete session.itemPositions[film];mapPositions=null;save();render();};
   if($('undoPlacement'))$('undoPlacement').onclick=()=>{
     if(options.before)session.itemPositions[film]=options.before;else delete session.itemPositions[film];
-    panel.hidden=true;correctionDraft=null;mapPositions=null;save();drawMap(true);
+    for(const change of updates){const magnet=session.magnets.find(m=>m.id===change.id);if(magnet)MapCorrections.setRating(magnet,film,change.before);}
+    mapPositions=null;magnetSignature='';save();render();
   };
-  if(suggestions.length) {
-    let chosen=suggestions[0];
-    if($('placementMagnet'))$('placementMagnet').onchange=e=>{
-      chosen=suggestions.find(s=>s.id===e.target.value);
-      $('placementBefore').textContent=`${chosen.before} →`;$('placementStrength').value=chosen.after;$('placementAfter').textContent=chosen.after;
-    };
-    $('placementStrength').oninput=e=>$('placementAfter').textContent=e.target.value;
-    $('applyPlacementRating').onclick=()=>{
-      const magnet=session.magnets.find(m=>m.id===chosen.id);
-      if(!magnet)return;
-      MapCorrections.setRating(magnet,film,Number($('placementStrength').value));
-      panel.hidden=true;correctionDraft=null;mapPositions=null;magnetSignature='';save();render();
-    };
-  }
 }
 function initCorrections() {
   $('clearPlacements').onclick=()=>{session.itemPositions={};$('placementCorrection').hidden=true;correctionDraft=null;mapPositions=null;save();drawMap(true);};
+}
+
+function restaurantDetails(item) {
+  return `<p>${escapeHTML(item.cuisine.join(' / '))} · ${'$'.repeat(item.price)} (approx.) · ${item.year ? 'opened '+item.year : 'opening year unknown'}</p><p>${escapeHTML(item.synopsis)}</p><p><a href="${item.metadataSource}" target="_blank" rel="noreferrer">restaurant / date source ↗</a> · <a href="${item.logoWebsite}" target="_blank" rel="noreferrer">logo source ↗</a> · <a href="${item.yelpSource}" target="_blank" rel="noreferrer">find on Yelp ↗</a></p>`;
+}
+function inspectRestaurants(a,b,values) {
+  $('inspectorContent').innerHTML=`<div class="inspect-pair">${poster(a)}${poster(b)}</div><h2>${escapeHTML(films[a].title)} ↔ ${escapeHTML(films[b].title)}</h2><p>combined affinity: ${Math.round(affinity(a,b)*100)} / 100. Map distances emphasize neighborhoods, not exact scores.</p>${[a,b].map(i=>`<h3>${escapeHTML(films[i].title)}</h3>${restaurantDetails(films[i])}`).join('')}${sources.map(([key,title,description])=>`<section class="source-block"><h3>${escapeHTML(title)} / ${values[key]==null?'not available':Math.round(values[key]*100)}</h3><p>${escapeHTML(description)}</p>${key==='personal'?personalMatchHTML(values.personalDetails):''}</section>`).join('')}`;
+  $('inspector').showModal();
+}
+function renderRestaurantRatings() {
+  let panel=$('restaurantRatings');
+  if(!panel) {panel=document.createElement('section');panel.id='restaurantRatings';panel.className='restaurant-ratings';$('collectionCredits').after(panel);}
+  panel.innerHTML=`<h3>Yelp star ratings</h3><p>Yelp star averages supplied by the collection owner on December 1, 2026. You can override them below; these are snapshots, not a live feed.</p>${films.map((item,i)=>`<label>${escapeHTML(item.title)}<input aria-label="Yelp stars for ${escapeHTML(item.title)}" data-yelp="${i}" type="number" min="1" max="5" step="0.1" placeholder="unknown" value="${session.yelpRatings[item.title]?.value??item.yelpRating??''}"><a href="${item.yelpSource}" target="_blank" rel="noreferrer">Yelp ↗</a></label>`).join('')}`;
+  panel.onchange=event=>{if(event.target.dataset.yelp===undefined)return;const item=films[Number(event.target.dataset.yelp)],value=Number(event.target.value);if(event.target.value==='' )delete session.yelpRatings[item.title];else if(!Number.isFinite(value)||value<1||value>5){event.target.reportValidity();return;}else session.yelpRatings[item.title]={value,entered:new Date().toISOString().slice(0,10)};if(!RestaurantCollection.hasRatings(session.yelpRatings))session.weights.yelp=0;mapPositions=null;save();update();};
 }

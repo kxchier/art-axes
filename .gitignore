@@ -1,2 +1,7 @@
 node_modules/
 .cache/
+
+.data/
+
+# Separate managed Sites source repository (see README).
+hosted-community/

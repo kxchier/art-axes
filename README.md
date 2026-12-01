@@ -16,10 +16,10 @@ Open [localhost:8083](http://localhost:8083).
 ## How it works
 
 1. Enter a name and choose a collection from **collection** in the header.
-2. Name what a suggested group has in common, or skip it. Then rank that group’s items from least to most connected to your theme.
+2. Select any items from the full collection and give them a label. Items stay available to reuse across labels. Labels default to **manual only**: unselected items stay at zero. Choose **fill remaining with AI** in a label’s slider editor to enable estimates using label meaning and similarity to your examples. Switch back to manual only to stop future estimates; existing values remain. Open a saved label to inspect all items; AI-filled values are marked and saving the editor confirms every displayed value, including untouched zeros, and prevents AI from refilling those sliders.
 3. Explore the map. Your themes become draggable magnets. Click a magnet to adjust its associated items with strength sliders, or add other items to that theme.
 
-Suggested groups come from plot-summary similarity. Choose broader or smaller groups. Your labels and rankings supply the personal interpretation.
+The optional **help me** button suggests a selection using precomputed synopsis similarity (cuisine overlap for restaurants). You can change it, try another, or dismiss it; you always supply the label. Selecting items and applying the same label again adds them to that label without removing its other items.
 
 The map has six influences:
 
@@ -32,7 +32,7 @@ The map has six influences:
 
 Sliders use relative weights; zero removes an influence. The map blends UMAP views of the computational sources, then pulls items toward your magnets. **Neighborhood size** changes how many nearby items UMAP considers; **packing** changes how tightly they can cluster.
 
-Drag an item (or focus it and use arrow keys) to save a manual placement. Dropping near a magnet suggests a personal-strength update; apply it or keep just the position. This never changes the factual similarities or global influence weights. Use **undo move**, **let map place it**, or **clear manual placements** to return to automatic placement. Editing an item’s strength in a magnet’s sliders also releases that item’s manual position.
+Drag an item (or focus it and use arrow keys) to automatically adjust its personal label strengths, then return it to the live layout. Moving toward a theme strengthens its labels; moving away weakens them. All personal labels can change, including labels not previously associated with that item. Updates depend on the change in distance, scaled by 30% of the map’s shorter dimension, and stay within 0–100. Collection evidence and global influence weights stay unchanged. **Undo move** restores both the prior position and strengths. Dragged items are not pinned: moving magnets continues to move them according to their updated strengths. Editing strengths in a magnet’s sliders releases the item’s manual position.
 
 Hover an item to see connections, or inspect any pair for its scores. Drag empty canvas to pan and pinch or use the buttons to zoom.
 
@@ -40,6 +40,7 @@ Hover an item to see connections, or inspect any pair for its scores. Drag empty
 
 Available collections:
 
+- **Berkeley restaurants:** 13 places with personal labels, cuisine overlap, approximate price tier, opening-year proximity, and a Yelp star-rating influence. Local logo images come from official restaurant websites; asset URLs and any extraction crops are recorded in `dist/restaurants/sources.json`. Unknown years stay unknown; Yelp ratings are snapshots supplied by the collection owner on December 1, 2026, with participant overrides in the collection panel. Source links and date notes appear in restaurant details.
 - **Ghibli films:** ten Studio Ghibli films.
 - **High school English books:** ten books, including *To Kill a Mockingbird*, *The Great Gatsby*, *1984*, and *Pride and Prejudice*.
 
@@ -66,3 +67,33 @@ To add a collection, register its items, score bundles, and settings in `dist/co
 For GitHub Pages, publish `main` from the repository root. Keep the root `index.html`, `.nojekyll`, and `dist/` together; no build step is needed.
 
 Film artwork and metadata come from [TMDB](https://www.themoviedb.org/) and the [Studio Ghibli API](https://ghibliapi.vercel.app/). Book covers come from [Open Library](https://openlibrary.org/). Source links and edition details are stored with the collection data. Artwork belongs to its respective rights holders; cover comparisons describe the chosen edition’s artwork.
+
+## Publishing and comparing people
+
+Run `npm run dev` and open **community**. Publish a snapshot under the name you entered when signing in to get a profile link such as `/?collection=berkeley&user=kate`. Visitors can browse public labels and strengths. Publishing is explicit: subsequent local edits do not update the public snapshot until **update published snapshot** is clicked. **Unpublish** removes the public copy and keeps the local draft.
+
+These are lightweight username profiles, not password-authenticated accounts. A private edit token is saved in the publishing browser; the public username link is read-only. Clearing browser storage loses editing access to existing publications. The profile name is the signed-in participant name, including spaces and capitalization. Other people may use the same display name; names are not verified identities.
+
+**Compare my labels with others** compares the current draft to published snapshots of the same collection. On shared objects it matches exact or semantically similar labels (local MiniLM cosine ≥ 0.55), weights matches by the smaller of the two strengths, and averages matching in both directions. The overlap is divided by the average total strength and reported from 0–100. Missing personal input gives “not enough input.” AI-filled strengths are excluded. Comparison is an estimate of label-profile agreement, not a compatibility measure.
+
+Public snapshots are stored atomically in `DATA_DIR/publications.json` (default `.data/`, excluded from Git). The API supports listing and reading snapshots, publishing, token-protected updates/deletion, and comparisons. Keep regular backups of the data directory. This file store supports a single Node instance; use a shared database before running multiple instances.
+
+### Always-on hosting
+
+Static GitHub Pages and the existing static Netlify configuration cannot run the community backend. Deploy the Node app on an always-on service with a **persistent disk**, rather than a free service that sleeps or pauses. No Supabase project is required.
+
+A container deployment is included:
+
+```sh
+docker build -t art-axes .
+docker volume create art-axes-data
+docker run -p 8083:8083 -v art-axes-data:/data art-axes
+```
+
+For a non-container host, use Node 22+, run `npm ci`, start `node scripts/serve.js`, and set `HOST=0.0.0.0`, `PORT` to the host’s assigned port, and `DATA_DIR` to its persistent volume path. Serve the frontend and API on the same domain. Keep `dist/models` with the app for local semantic comparisons. An always-on hosting account and persistent volume still need to be selected/configured; adding the code does not deploy a public service.
+
+### Live deployment
+
+The public app stays at [Art Axes on GitHub Pages](https://kxchier.github.io/art-axes/?collection=berkeley). Community calls the hosted Worker API at `https://art-axes-community.katechier.chatgpt.site/api/publications`, backed by managed Cloudflare D1 storage. The API explicitly allows the GitHub Pages origin, including preflights for publishing and edits. Visitors remain on GitHub Pages and do not need Node or a local server. The backend root redirects to GitHub Pages.
+
+The managed Sites source checkout is `hosted-community/`; its `.openai/hosting.json` records the deployment identity and database binding. Refresh its public app assets and shared comparison logic with `node scripts/sync-hosted.mjs`, then build and publish that checkout using the Sites workflow. Keep the hosted API adapter in `hosted-community/app/api/publications/[[...segments]]/route.ts` in sync when changing server behavior. Hosted comparisons use label embeddings computed in each publisher’s browser; the Worker does not load the Node inference runtime. Existing GitHub Pages drafts remain in the same browser storage and stay available. Drafts created on another origin, such as localhost or the temporary Sites frontend, remain on that origin.
