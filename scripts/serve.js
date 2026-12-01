@@ -9,7 +9,10 @@ const { createLabelEmbedder, validateLabels } = require("./label-embeddings.cjs"
 const embedLabels = createLabelEmbedder(path.join(root, "models"));
 
 const {createPublications}=require('../server/publications.cjs');
-const publications=createPublications({directory:process.env.DATA_DIR||path.resolve(__dirname,'../.data'),embed:embedLabels});
+const {createCommunityProxy}=require('../server/community-proxy.cjs');
+const publications=process.env.COMMUNITY_MODE==='local'
+  ? createPublications({directory:process.env.DATA_DIR||path.resolve(__dirname,'../.data'),embed:embedLabels})
+  : createCommunityProxy();
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -69,6 +72,7 @@ const server = http.createServer(async (request, response) => {
 
 server.listen(port, host, () => {
   console.log(`pairwise media graphs is running at http://${host}:${port}`);
+  console.log(`Community: ${process.env.COMMUNITY_MODE==='local'?'isolated local database':'live shared backend'}`);
 });
 
 server.on("error", error => {
