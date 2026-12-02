@@ -1,5 +1,5 @@
+const fail=message=>{throw Object.assign(new Error(message),{status:400});};
 function validate(input){
- const fail=message=>{throw Object.assign(new Error(message),{status:400});};
  if(!input||typeof input!=='object')fail('Expected a collection snapshot.');
  const text=(value,max,name)=>{if(typeof value!=='string'||!value.trim()||value.length>max)fail(`Invalid ${name}.`);return value.trim();};
  const collection=text(input.collection,60,'collection');
@@ -17,6 +17,54 @@ function validate(input){
   return {label,ratings:entry.ratings.slice(),inferred};
  });
  if(new Set(labels.map(l=>l.label.toLocaleLowerCase())).size!==labels.length)fail('Label names must be unique.');
- return {collection,owner,title,items,labels};
+ const layout=layoutOf(input.layout,items,new Set(labels.map(l=>l.label)));
+ return layout?{collection,owner,title,items,labels,layout}:{collection,owner,title,items,labels};
+}
+function point(value){
+ if(!value||typeof value!=='object')return null;
+ const x=Number(value.x),y=Number(value.y);
+ if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+ return {x:Math.max(0,Math.min(1,Math.round(x*1000)/1000)),y:Math.max(0,Math.min(1,Math.round(y*1000)/1000))};
+}
+function layoutOf(raw,items,labelNames){
+ if(raw==null)return undefined;
+ if(typeof raw!=='object'||Array.isArray(raw))fail('Invalid map layout.');
+ const weights={};
+ if(raw.weights&&typeof raw.weights==='object')for(const [key,value] of Object.entries(raw.weights)){
+  if(!['personal','metadata','synopsis','title','visual','clip','cuisine','price','year','yelp'].includes(key))continue;
+  const n=Number(value);if(!Number.isInteger(n)||n<0||n>100)fail('Influence sliders must be integers from 0 to 100.');
+  weights[key]=n;
+ }
+ const placed=(source,allow)=>Object.fromEntries(Object.entries(source&&typeof source==='object'?source:{}).flatMap(([name,value])=>{
+  if(typeof name!=='string'||name.length>160||(allow&&!allow(name)))return [];
+  const p=point(value);return p?[[name,p]]:[];
+ }));
+ const previewList=(entries,field)=>{
+  if(!Array.isArray(entries))return [];
+  return entries.slice(0,100).flatMap(entry=>{
+   const name=typeof entry?.[field]==='string'?entry[field].trim():'';
+   const p=point(entry);
+   return name&&name.length<=160&&p?[{[field]:name,...p}]:[];
+  });
+ };
+ const groups=(value,min)=>Array.isArray(value)?value.slice(0,40).filter(group=>Array.isArray(group)&&group.length>=min&&group.length<=20&&group.every(label=>typeof label==='string'&&label.trim()&&label.length<=100)).map(group=>group.map(label=>label.trim())):[];
+ const umap={};
+ if(raw.umap&&typeof raw.umap==='object'){
+  if(Number.isInteger(raw.umap.nNeighbors)&&raw.umap.nNeighbors>=2&&raw.umap.nNeighbors<=30)umap.nNeighbors=raw.umap.nNeighbors;
+  if(Number.isFinite(raw.umap.minDist)&&raw.umap.minDist>=0&&raw.umap.minDist<=1)umap.minDist=Math.round(raw.umap.minDist*100)/100;
+  if(Number.isInteger(raw.umap.seed)&&raw.umap.seed>=0&&raw.umap.seed<=4294967295)umap.seed=raw.umap.seed;
+ }
+ const yelpRatings={};
+ if(raw.yelpRatings&&typeof raw.yelpRatings==='object')for(const [title,rating] of Object.entries(raw.yelpRatings)){
+  if(!items.includes(title))continue;
+  const value=Number(rating?.value??rating);
+  if(Number.isFinite(value)&&value>=1&&value<=5)yelpRatings[title]={value:Math.round(value*10)/10};
+ }
+ return {
+  weights,magnetPositions:placed(raw.magnetPositions,name=>labelNames.has(name)||name.length<=100),itemPositions:placed(raw.itemPositions,name=>items.includes(name)),
+  preview:{items:previewList(raw.preview?.items,'title').filter(item=>items.includes(item.title)),magnets:previewList(raw.preview?.magnets,'label')},
+  magnetCount:Number.isInteger(raw.magnetCount)&&raw.magnetCount>0&&raw.magnetCount<=100?raw.magnetCount:null,
+  showMagnets:raw.showMagnets!==false,umap,themeSeparations:groups(raw.themeSeparations,2),themeMerges:groups(raw.themeMerges,2),yelpRatings
+ };
 }
 module.exports={validate};

@@ -17,7 +17,10 @@ test('publishing persists across restarts, exposes public snapshots, and protect
  assert.equal((await request(handler,'PUT',id,{...snapshot,title:'Updated'},created.body.editToken)).status,200);
  const compared=await request(handler,'POST','/compare',{snapshot:{...snapshot,owner:'Someone else'},username:'someone-else'});assert.equal(compared.body.comparisons[0].score,100);
  assert.equal((await request(handler,'DELETE',id,undefined,'bad')).status,403);
- assert.equal((await request(handler,'DELETE',id,undefined,created.body.editToken)).status,200);
+ const older=created.body,newer=await request(handler,'POST','',{...snapshot,title:'Second map',username:'kate'});
+ assert.equal((await request(handler,'DELETE','/'+older.id,undefined,newer.body.editToken)).status,200);
+ assert.equal((await request(handler,'GET','/'+older.id)).status,404);
+ assert.equal((await request(handler,'DELETE','/'+newer.body.id,undefined,newer.body.editToken)).status,200);
  assert.equal((await request(handler,'GET')).body.publications.length,0);
 });
 test('publication uses signed-in name and rejects oversized payloads',async t=>{

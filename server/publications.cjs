@@ -35,7 +35,10 @@ function createPublications({directory,embed}){
    if(id){
     const result=await mutate(records=>{
      const index=records.findIndex(r=>r.id===id);if(index<0)throw Object.assign(new Error('Publication not found.'),{status:404});
-     if(!token||hash(token)!==records[index].editHash)throw Object.assign(new Error('This browser does not own that publication.'),{status:403});
+     const tokenHash=token?hash(token):'';
+     const ownerName=String(records[index].username||'').toLocaleLowerCase();
+     const ownsOne=records.some(record=>String(record.username||'').toLocaleLowerCase()===ownerName&&record.editHash===tokenHash);
+     if(!ownsOne)throw Object.assign(new Error('This browser does not own that publication.'),{status:403});
      if(request.method==='DELETE'){records.splice(index,1);return {deleted:true};}
      if(request.method!=='PUT')throw Object.assign(new Error('Use PUT to update.'),{status:405});
      records[index]={...records[index],...validate(input),username:username(input.owner),updated:new Date().toISOString()};return publicRecord(records[index]);

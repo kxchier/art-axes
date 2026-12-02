@@ -32,7 +32,7 @@ function makePairs() {
 const pairs = makePairs();
 const pairKey = (a, b) => [a, b].sort((x, y) => x - y).join('-');
 const blankSession = name => ({
-  name, selection: [], selectionLabel: '', suggestionCursor: 0, yelpRatings: {}, answers: {}, cursor: 0, view: 'groups', umap: { nNeighbors: 4, minDist: .2, seed: 42 }, groups: [], groupCursor: 0, groupScale: 3, magnets: [], weights: isRestaurant ? {personal:60,cuisine:25,price:10,year:5,yelp:0} : { personal: 60, metadata: 15, synopsis: 25, title: 0, visual: 0, clip: 0 }, magnetPositions: {}, themeSeparations: [], themeMerges: [], magnetCount: null, showMagnets: true, itemPositions: {}
+  name, selection: [], selectionLabel: '', suggestionCursor: 0, yelpRatings: {}, answers: {}, cursor: 0, view: 'groups', umap: { nNeighbors: 4, minDist: .2, seed: 42 }, groups: [], groupCursor: 0, groupScale: 3, magnets: [], weights: isRestaurant ? {personal:60,cuisine:25,price:10,year:5,yelp:0} : { personal: 60, metadata: 15, synopsis: 25, title: 0, visual: 0, clip: 0 }, magnetPositions: {}, themeSeparations: [], themeMerges: [], magnetCount: null, showMagnets: true, itemPositions: {}, displayPositions: {}
 });
 let storage = { active: '', sessions: {} };
 let storageAvailable = true;
@@ -59,10 +59,12 @@ try {
       if (Array.isArray(session.themeSeparations)) clean.themeSeparations = session.themeSeparations.filter(pair => Array.isArray(pair) && pair.length === 2 && pair.every(label => typeof label === 'string' && label.length <= 100));
       if (Array.isArray(session.themeMerges)) clean.themeMerges = session.themeMerges.filter(group => Array.isArray(group) && group.length >= 2 && group.every(label => typeof label === 'string' && label.length <= 100));
       if (Number.isInteger(session.magnetCount) && session.magnetCount > 0) clean.magnetCount = session.magnetCount;
-      if(session.itemPositions && typeof session.itemPositions==='object') {
-        for(const [id,value] of Object.entries(session.itemPositions)) {
-          const position=MapCorrections.position(value),i=Number(id);
-          if(position&&Number.isInteger(i)&&i>=0&&i<films.length)clean.itemPositions[i]=position;
+      for (const field of ['itemPositions', 'displayPositions']) {
+        if (session[field] && typeof session[field] === 'object') {
+          for (const [id, value] of Object.entries(session[field])) {
+            const position = MapCorrections.position(value), i = Number(id);
+            if (position && Number.isInteger(i) && i >= 0 && i < films.length) clean[field][i] = position;
+          }
         }
       }
       clean.showMagnets = session.showMagnets !== false;
@@ -83,6 +85,9 @@ try {
   }
 } catch { /* A fresh session remains usable if browser storage is unavailable. */ }
 let session = storage.active ? storage.sessions[storage.active] : null;
+let viewingSnapshot = false;
+let viewingTitle = '';
+let suspendedSession = null;
 let inspection = null;
 let mapPositions = null;
 let mapAnchors = null;
@@ -311,7 +316,58 @@ function personalEvidence(a, b) {
 }
 
 
+function installPublishedSnapshot(publication) {
+  const titles = films.map(film => film.title);
+  const magnets = PublishedSession.magnetsFromPublication(publication, titles);
+  if (!session || !magnets.length || publication?.collection !== activeCollection.id) return false;
+  for (const [label, vector] of PublishedSession.vectorsFromPublication(publication)) embeddings.set(PersonalSimilarity.normalizeLabel(label), vector);
+  session.magnets = magnets;
+  PublishedSession.applyLayout(session, publication.layout?.preview?.items?.length ? publication.layout : (PublishedSession.arrangementFor(publication) || publication.layout), titles);
+  mapPositions = null;
+  magnetSignature = '';
+  return true;
+}
+function adoptPublishedSnapshot(publication) {
+  if (!session || session.magnets.length || publication?.collection !== activeCollection.id) return false;
+  if (!installPublishedSnapshot(publication)) return false;
+  try { localStorage.setItem(EMBEDDING_KEY, JSON.stringify([...embeddings])); } catch { /* The in-memory vectors still shape this visit. */ }
+  session.selectionNotice = `restored ${session.magnets.length} published ${session.magnets.length === 1 ? 'label' : 'labels'} from your public collection.`;
+  save();
+  render();
+  return true;
+}
+function presentPublishedSnapshot(publication) {
+  const previous = suspendedSession || session;
+  const name = String(publication?.owner || publication?.username || 'published').slice(0, 60);
+  session = blankSession(name);
+  viewingSnapshot = true;
+  viewingTitle = String(publication?.title || `${name}’s map`).slice(0, 100);
+  if (!installPublishedSnapshot(publication)) { session = previous; viewingSnapshot = false; viewingTitle = ''; return false; }
+  session.view = 'map';
+  viewInitialized = false;
+  render();
+  return true;
+}
+function publishedMapLayout() {
+  const round = value => ({ x: Math.max(0, Math.min(1, Math.round(value.x * 1000) / 1000)), y: Math.max(0, Math.min(1, Math.round(value.y * 1000) / 1000)) });
+  const point = value => Number.isFinite(value?.x) && Number.isFinite(value?.y) ? round(value) : null;
+  let positions = mapPositions;
+  try { if (!positions) positions = computePositions(); } catch { positions = null; }
+  const magnets = [];
+  try { getMagnets().forEach((position, label) => { const next = point(position); if (next) magnets.push({ label, ...next }); }); } catch { /* A thumbnail can omit magnets before embeddings are ready. */ }
+  const itemPositions = {}, magnetPositions = {};
+  for (const [index, pos] of Object.entries(session.itemPositions || {})) { const title = films[Number(index)]?.title, next = point(pos); if (title && next) itemPositions[title] = next; }
+  for (const [label, pos] of Object.entries(session.magnetPositions || {})) { const next = point(pos); if (next) magnetPositions[label] = next; }
+  return {
+    weights: Object.fromEntries(Object.entries(session.weights).map(([key, value]) => [key, Math.round(value)])),
+    magnetPositions, itemPositions,
+    preview: { items: positions ? films.flatMap((film, i) => { const next = point({ x: positions[i].x / 100, y: positions[i].y / 100 }); return next ? [{ title: film.title, ...next }] : []; }) : [], magnets },
+    magnetCount: session.magnetCount, showMagnets: session.showMagnets !== false, umap: session.umap,
+    themeSeparations: session.themeSeparations || [], themeMerges: session.themeMerges || [], yelpRatings: session.yelpRatings || {}
+  };
+}
 function save() {
+  if (viewingSnapshot) return;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(storage)); }
   catch {
     storageAvailable = false;
@@ -319,6 +375,8 @@ function save() {
   }
 }
 function openParticipant(name) {
+  viewingSnapshot = false;
+  viewingTitle = '';
   activeFilm = pinnedFilm = null;
   clearTimeout(hoverTimer);
   const key = `participant:${name.trim().toLocaleLowerCase()}`;
@@ -362,6 +420,10 @@ function render() {
   if (session.view === 'groups') {
     $('phase').textContent = '01 / select items → 02 / add labels → 03 / explore';
     $('progressText').textContent = `${session.magnets.length} personal magnets · ${activeCollection.shortName} / ${films.length} ${activeCollection.plural}`;
+  }
+  if (viewingSnapshot) {
+    $('phase').textContent = 'published snapshot';
+    $('progressText').textContent = `${viewingTitle} · saved sliders, magnets, and placements`;
   }
   refreshPersonalProfiles();
   if (session.view === 'map') renderMapView();
@@ -504,14 +566,15 @@ function computePositions() {
     cardWidth: matchMedia('(max-width: 700px)').matches ? 55 : 78,
     cardHeight: matchMedia('(max-width: 700px)').matches ? 110 : 150
   });
-  const corrected=MapCorrections.place(result.positions,result.anchors,session.itemPositions,$('mapWorld').clientWidth||1000,$('mapWorld').clientHeight||760,matchMedia('(max-width: 700px)').matches?55:78,matchMedia('(max-width: 700px)').matches?110:150);
+  const corrected=MapCorrections.place(result.positions,result.anchors,{...(session.displayPositions||{}),...session.itemPositions},$('mapWorld').clientWidth||1000,$('mapWorld').clientHeight||760,matchMedia('(max-width: 700px)').matches?55:78,matchMedia('(max-width: 700px)').matches?110:150);
   mapAnchors=corrected.anchors;
   return corrected.positions;
 }
 function renderMapView() {
   if(isRestaurant) renderRestaurantRatings();
-  $('clearPlacements').hidden=!Object.keys(session.itemPositions).length;
-  $('mapTitle').textContent = `${session.name}’s map`;
+  $('clearPlacements').hidden=!Object.keys(session.itemPositions).length&&!Object.keys(session.displayPositions||{}).length;
+  $('mapTitle').textContent = viewingSnapshot ? viewingTitle : `${session.name}’s map`;
+  if (viewingSnapshot) $('artworkNote').textContent = 'This page is a published snapshot. The influence sliders, magnet positions, and objects someone moved are the saved ones.';
   $('sliders').innerHTML = sources.map(([key, title, description]) => `<div class="source"><label for="weight-${key}">${title}<output id="out-${key}">${session.weights[key]}</output></label><input ${isRestaurant && key==='yelp' && !RestaurantCollection.hasRatings(session.yelpRatings) ? 'disabled' : ''} id="weight-${key}" data-weight="${key}" type="range" min="0" max="100" value="${session.weights[key]}"><p>${description}</p></div>`).join('');
   renderUmapControls();
   renderRatingLinks();
@@ -556,7 +619,7 @@ function drawMap(animate = false) {
     if (Math.hypot((p.x-q.x)*unitX, (p.y-q.y)*unitY) < 2) return '';
     return `<g class="poster-offset"><title>Semantic position of ${escapeHTML(films[i].title)}; ${activeCollection.imageWord} moved to avoid overlap</title><line x1="${p.x*unitX}" y1="${p.y*unitY}" x2="${q.x*unitX}" y2="${q.y*unitY}"/><circle cx="${q.x*unitX}" cy="${q.y*unitY}" r="3"/></g>`;
   }).join('');
-  $('clearPlacements').hidden=!Object.keys(session.itemPositions).length;
+  $('clearPlacements').hidden=!Object.keys(session.itemPositions).length&&!Object.keys(session.displayPositions||{}).length;
   $('mapWorld').innerHTML = `<svg viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="none" aria-label="${activeCollection.singular} connections">${lines}${offsets}</svg>` + films.map((film, i) => `<button class="node" data-film="${i}" style="left:${mapPositions[i].x}%;top:${mapPositions[i].y}%" aria-label="Show connections for ${escapeHTML(film.title)}" aria-pressed="false">${poster(i)}<span class="node-title">${escapeHTML(film.title)}</span>${session.itemPositions[i]?'<span class="manual-position-badge">placed by you</span>':''}</button>`).join('');
   const magnets = getMagnets();
   $('magnetCount').max = Math.max(1, availableThemeCount);
@@ -948,6 +1011,12 @@ initGroups();
 initUmapControls();
 initCorrections();
 initCollections();
+if (new URLSearchParams(location.search).get('snapshot')) {
+  suspendedSession = session;
+  session = null;
+  viewingSnapshot = true;
+  viewingTitle = 'published snapshot';
+}
 render();
 
 let lastMapSize = '';
@@ -1028,6 +1097,7 @@ function commitItemMove(film,from,to,before) {
   const updates=MapCorrections.movementRatings(film,from,to,themes,session.magnets,$('mapWorld').clientWidth,$('mapWorld').clientHeight);
   for(const change of updates)MapCorrections.setRating(session.magnets.find(m=>m.id===change.id),film,change.after);
   delete session.itemPositions[film];
+  if (session.displayPositions) delete session.displayPositions[film];
   mapPositions=null;magnetSignature='';save();render();
   showPlacementCorrection(film,{before,updates});
 }
@@ -1037,7 +1107,7 @@ function showPlacementCorrection(film, options={}) {
   panel.hidden=false;
   panel.innerHTML=`<div class="panel-heading"><strong>${escapeHTML(films[film].title)} · connections updated</strong><button id="keepPlacement" class="quiet" type="button" aria-label="Close placement details">×</button></div>${updates.length?`<p>personal label strengths updated</p>${updates.map(change=>`<p class="placement-label">${escapeHTML(change.label)}: ${change.before} → ${change.after}</p>`).join('')}`:'<p>no personal label strengths changed for this move.</p>'}<p>this object follows its personal magnets as you move them.</p><div class="placement-actions">${Object.hasOwn(options,'before')?'<button id="undoPlacement" type="button">undo move</button>':''}${session.itemPositions[film]?'<button id="releasePlacement" type="button">let map place it</button>':''}</div>`;
   $('keepPlacement').onclick=()=>{panel.hidden=true;correctionDraft=null;};
-  if($('releasePlacement'))$('releasePlacement').onclick=()=>{delete session.itemPositions[film];mapPositions=null;save();render();};
+  if($('releasePlacement'))$('releasePlacement').onclick=()=>{delete session.itemPositions[film];if(session.displayPositions)delete session.displayPositions[film];mapPositions=null;save();render();};
   if($('undoPlacement'))$('undoPlacement').onclick=()=>{
     if(options.before)session.itemPositions[film]=options.before;else delete session.itemPositions[film];
     for(const change of updates){const magnet=session.magnets.find(m=>m.id===change.id);if(magnet)MapCorrections.setRating(magnet,film,change.before);}
@@ -1045,7 +1115,7 @@ function showPlacementCorrection(film, options={}) {
   };
 }
 function initCorrections() {
-  $('clearPlacements').onclick=()=>{session.itemPositions={};$('placementCorrection').hidden=true;correctionDraft=null;mapPositions=null;save();drawMap(true);};
+  $('clearPlacements').onclick=()=>{session.itemPositions={};session.displayPositions={};$('placementCorrection').hidden=true;correctionDraft=null;mapPositions=null;save();drawMap(true);};
 }
 
 function restaurantDetails(item) {
