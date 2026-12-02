@@ -65,11 +65,13 @@
     session.displayPositions = {};
     const placed = layout.placeWithoutBadge ? session.displayPositions : session.itemPositions;
     titles.forEach((title, index) => {
+      const display = point(layout.displayPositions?.[title]);
+      if (display) session.displayPositions[index] = display;
       const next = point(layout.itemPositions?.[title]);
       if (next) placed[index] = next;
     });
     if (Number.isInteger(layout.magnetCount) && layout.magnetCount > 0) session.magnetCount = layout.magnetCount;
-    if (layout.showMagnets === false) session.showMagnets = false;
+    session.showMagnets = layout.showMagnets !== false;
     if (layout.umap && typeof layout.umap === 'object') session.umap = { ...(session.umap || {}), ...layout.umap };
     if (Array.isArray(layout.themeSeparations)) session.themeSeparations = layout.themeSeparations;
     if (Array.isArray(layout.themeMerges)) session.themeMerges = layout.themeMerges;

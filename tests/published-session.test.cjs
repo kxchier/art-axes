@@ -58,3 +58,16 @@ test('published vectors keep finite MiniLM embeddings only', () => {
   assert.equal(vectorsFromPublication({ labelVectors: { usual: vector, bad: [1, 2] } }).length, 1);
   assert.deepEqual(vectorsFromPublication({ labelVectors: null }), []);
 });
+
+test('validated publication round-trips zero weights, label positions and display placements', () => {
+  const {validate} = require('../server/published-schema.cjs');
+  const layout = {weights:{personal:60,cuisine:0,price:0,year:0,yelp:20},magnetPositions:{usual:{x:.23,y:.71}},displayPositions:{Beta:{x:.62,y:.44}},showMagnets:true};
+  const saved = validate({collection:'berkeley',owner:'Eli',title:'Saved map',items:['Alpha','Beta'],labels:[{label:'usual',ratings:[100,0]}],layout});
+  const restored = {weights:{personal:60,cuisine:25,price:10,year:5,yelp:0},showMagnets:false};
+  applyLayout(restored, saved.layout, ['Beta','Alpha']);
+  assert.deepEqual(restored.weights, layout.weights);
+  assert.deepEqual(restored.magnetPositions, layout.magnetPositions);
+  assert.deepEqual(restored.displayPositions, {0:{x:.62,y:.44}});
+  assert.equal(restored.showMagnets,true);
+  assert.deepEqual(require('../hosted-community/lib/community/published-schema.cjs').validate({...saved}),saved);
+});

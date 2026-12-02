@@ -62,6 +62,7 @@ function layoutOf(raw,items,labelNames){
  }
  return {
   weights,magnetPositions:placed(raw.magnetPositions,name=>labelNames.has(name)||name.length<=100),itemPositions:placed(raw.itemPositions,name=>items.includes(name)),
+  displayPositions:placed(raw.displayPositions,name=>items.includes(name)),
   preview:{items:previewList(raw.preview?.items,'title').filter(item=>items.includes(item.title)),magnets:previewList(raw.preview?.magnets,'label')},
   magnetCount:Number.isInteger(raw.magnetCount)&&raw.magnetCount>0&&raw.magnetCount<=100?raw.magnetCount:null,
   showMagnets:raw.showMagnets!==false,umap,themeSeparations:groups(raw.themeSeparations,2),themeMerges:groups(raw.themeMerges,2),yelpRatings

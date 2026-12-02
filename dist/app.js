@@ -322,7 +322,7 @@ function installPublishedSnapshot(publication) {
   if (!session || !magnets.length || publication?.collection !== activeCollection.id) return false;
   for (const [label, vector] of PublishedSession.vectorsFromPublication(publication)) embeddings.set(PersonalSimilarity.normalizeLabel(label), vector);
   session.magnets = magnets;
-  PublishedSession.applyLayout(session, publication.layout?.preview?.items?.length ? publication.layout : (PublishedSession.arrangementFor(publication) || publication.layout), titles);
+  PublishedSession.applyLayout(session, publication.layout || PublishedSession.arrangementFor(publication), titles);
   mapPositions = null;
   magnetSignature = '';
   return true;
@@ -355,12 +355,18 @@ function publishedMapLayout() {
   try { if (!positions) positions = computePositions(); } catch { positions = null; }
   const magnets = [];
   try { getMagnets().forEach((position, label) => { const next = point(position); if (next) magnets.push({ label, ...next }); }); } catch { /* A thumbnail can omit magnets before embeddings are ready. */ }
-  const itemPositions = {}, magnetPositions = {};
+  const itemPositions = {}, displayPositions = {}, magnetPositions = {};
+  for (const [index, pos] of Object.entries(session.displayPositions || {})) { const title = films[Number(index)]?.title, next = point(pos); if (title && next) displayPositions[title] = next; }
+  // Save every displayed theme, including automatically positioned and grouped labels.
+  for (const { label, x, y } of magnets) {
+    const members = themeGroups.find(theme => theme.id === label)?.labels || [label];
+    for (const member of members) magnetPositions[member] = { x, y };
+  }
   for (const [index, pos] of Object.entries(session.itemPositions || {})) { const title = films[Number(index)]?.title, next = point(pos); if (title && next) itemPositions[title] = next; }
   for (const [label, pos] of Object.entries(session.magnetPositions || {})) { const next = point(pos); if (next) magnetPositions[label] = next; }
   return {
     weights: Object.fromEntries(Object.entries(session.weights).map(([key, value]) => [key, Math.round(value)])),
-    magnetPositions, itemPositions,
+    magnetPositions, itemPositions, displayPositions,
     preview: { items: positions ? films.flatMap((film, i) => { const next = point({ x: positions[i].x / 100, y: positions[i].y / 100 }); return next ? [{ title: film.title, ...next }] : []; }) : [], magnets },
     magnetCount: session.magnetCount, showMagnets: session.showMagnets !== false, umap: session.umap,
     themeSeparations: session.themeSeparations || [], themeMerges: session.themeMerges || [], yelpRatings: session.yelpRatings || {}
