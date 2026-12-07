@@ -1,0 +1,16 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {compare}=require('../hosted-community/lib/community/profile-similarity.cjs');
+const PersonalSimilarity=require('../dist/personal-similarity.js');
+test('community comparison sends draft label embeddings to hosted semantic comparison',()=>{
+ const source=fs.readFileSync('dist/community.js','utf8');
+ const vector=[1,...Array(383).fill(0)];
+ const context={PersonalSimilarity,embeddings:new Map([['overrated',vector]])};
+ vm.createContext(context);
+ vm.runInContext(source.slice(source.indexOf(' function compareSnapshot('),source.indexOf(' function percent('))+'\nthis.snapshot=compareSnapshot;',context);
+ const current=context.snapshot({name:'Jingyi',items:['a','b'],magnets:[{label:' Overrated ',ratings:[100,50],inferred:[]}]},'berkeley');
+ assert.deepEqual(Array.from(current.labelVectors.overrated),vector);
+ const other={items:['a','b'],labels:[{label:'prolly overrated',ratings:[100,50],inferred:[]}]};
+ const vectors=new Map(Object.entries({...{'prolly overrated':vector},...current.labelVectors}));
+ assert.equal(compare(current,other,vectors).score,100);
+ assert.equal(compare(current,other,vectors).semanticReady,true);
+});

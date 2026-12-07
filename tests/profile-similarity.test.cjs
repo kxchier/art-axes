@@ -10,3 +10,14 @@ test('public profile comparison respects strengths, semantic matches and coverag
  assert.equal(compare(p('usual',[0,70],[1]),p('usual',[0,70],[1])).score,null);
  assert.equal(compare(p('usual',[0,0]),p('usual',[0,0])).score,null);
 });
+test('independently named overrated magnets match semantically on shared restaurants',()=>{
+ const vectors=new Map([['overrated',[1,0]],['prolly overrated',[.98,.02]],['not good / overhyped',[.9,.1]]]);
+ for(const label of ['prolly overrated','not good / overhyped']) {
+  const result=compare(p('overrated',[100,50]),p(label,[80,50]),vectors);
+  assert.ok(result.score>80);
+  assert.equal(result.semanticReady,true);
+  assert.equal(compare(p('overrated',[100,0]),p(label,[0,100]),vectors).score,0);
+ }
+ assert.equal(compare(p('overrated',[100,0]),p('prolly overrated',[100,0])).semanticReady,false);
+ assert.equal(compare(p('overrated',[100,0]),p('overrated',[100,0])).semanticReady,true);
+});

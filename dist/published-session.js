@@ -43,8 +43,8 @@
   function point(value) {
     if (!Number.isFinite(value?.x) || !Number.isFinite(value?.y)) return null;
     return {
-      x: Math.max(0, Math.min(1, Math.round(value.x * 1000) / 1000)),
-      y: Math.max(0, Math.min(1, Math.round(value.y * 1000) / 1000))
+      x: Math.max(-20, Math.min(20, Math.round(value.x * 1000) / 1000)),
+      y: Math.max(-20, Math.min(20, Math.round(value.y * 1000) / 1000))
     };
   }
 
@@ -62,6 +62,11 @@
       if (next && typeof label === 'string') session.magnetPositions[label] = next;
     }
     session.itemPositions = {};
+    session.axisPositions = {};
+    for (const key of ['price','year','yelp']) {
+      const low=point(layout.axisPositions?.[key]?.low),high=point(layout.axisPositions?.[key]?.high);
+      if(low&&high)session.axisPositions[key]={low,high};
+    }
     session.displayPositions = {};
     const placed = layout.placeWithoutBadge ? session.displayPositions : session.itemPositions;
     titles.forEach((title, index) => {

@@ -24,7 +24,7 @@ function point(value){
  if(!value||typeof value!=='object')return null;
  const x=Number(value.x),y=Number(value.y);
  if(!Number.isFinite(x)||!Number.isFinite(y))return null;
- return {x:Math.max(0,Math.min(1,Math.round(x*1000)/1000)),y:Math.max(0,Math.min(1,Math.round(y*1000)/1000))};
+ return {x:Math.max(-20,Math.min(20,Math.round(x*1000)/1000)),y:Math.max(-20,Math.min(20,Math.round(y*1000)/1000))};
 }
 function layoutOf(raw,items,labelNames){
  if(raw==null)return undefined;
@@ -60,9 +60,14 @@ function layoutOf(raw,items,labelNames){
   const value=Number(rating?.value??rating);
   if(Number.isFinite(value)&&value>=1&&value<=5)yelpRatings[title]={value:Math.round(value*10)/10};
  }
+ const axisPositions={};
+ for(const key of ['price','year','yelp']) {
+  const low=point(raw.axisPositions?.[key]?.low),high=point(raw.axisPositions?.[key]?.high);
+  if(low&&high)axisPositions[key]={low,high};
+ }
  return {
   weights,magnetPositions:placed(raw.magnetPositions,name=>labelNames.has(name)||name.length<=100),itemPositions:placed(raw.itemPositions,name=>items.includes(name)),
-  displayPositions:placed(raw.displayPositions,name=>items.includes(name)),
+  displayPositions:placed(raw.displayPositions,name=>items.includes(name)),axisPositions,
   preview:{items:previewList(raw.preview?.items,'title').filter(item=>items.includes(item.title)),magnets:previewList(raw.preview?.magnets,'label')},
   magnetCount:Number.isInteger(raw.magnetCount)&&raw.magnetCount>0&&raw.magnetCount<=100?raw.magnetCount:null,
   showMagnets:raw.showMagnets!==false,umap,themeSeparations:groups(raw.themeSeparations,2),themeMerges:groups(raw.themeMerges,2),yelpRatings

@@ -71,3 +71,27 @@ test('validated publication round-trips zero weights, label positions and displa
   assert.equal(restored.showMagnets,true);
   assert.deepEqual(require('../hosted-community/lib/community/published-schema.cjs').validate({...saved}),saved);
 });
+test('published numeric axis endpoints survive validation and restore',()=>{
+ const {validate}=require('../server/published-schema.cjs');
+ const axisPositions={year:{low:{x:.12,y:.65},high:{x:.88,y:.25}}};
+ const saved=validate({collection:'berkeley',owner:'Preview',title:'Axis map',items:['Alpha','Beta'],labels:[{label:'usual',ratings:[100,0]}],layout:{axisPositions}});
+ const restored={weights:{year:100}};
+ applyLayout(restored,saved.layout,['Alpha','Beta']);
+ assert.deepEqual(restored.axisPositions,axisPositions);
+});
+test('publication builder preserves the complete displayed arrangement through both backend schemas',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),app=fs.readFileSync('dist/app.js','utf8');
+ const session={weights:{personal:23,cuisine:7,price:31,year:64,yelp:18},magnetPositions:{usual:{x:.23,y:.71}},axisPositions:{year:{low:{x:-.1,y:.5},high:{x:1.2,y:.4}}},itemPositions:{0:{x:1.1,y:.4}},displayPositions:{},magnetCount:1,showMagnets:false,umap:{nNeighbors:5,minDist:.3,seed:43}};
+ const scope=vm.createContext({session,films:[{title:'Alpha'},{title:'Beta'}],mapPositions:[{x:110,y:40},{x:62,y:44}],mapAxes:[{source:'price',low:{x:.12,y:.3},high:{x:.88,y:.3}},{source:'yelp',low:{x:.12,y:.85},high:{x:.88,y:.85}}],getMagnets:()=>new Map([['usual',{x:.23,y:.71}]]),themeGroups:[{id:'usual',labels:['usual']}]});
+ vm.runInContext(app.slice(app.indexOf('function publishedMapLayout() {'),app.indexOf('function save() {'))+'\nthis.layout=publishedMapLayout();',scope);
+ const layout=JSON.parse(JSON.stringify(scope.layout));
+ assert.deepEqual(layout.displayPositions,{Alpha:{x:1.1,y:.4},Beta:{x:.62,y:.44}});
+ for(const path of ['../server/published-schema.cjs','../hosted-community/lib/community/published-schema.cjs']) {
+  const saved=require(path).validate({collection:'berkeley',owner:'Preview',title:'Complete map',items:['Alpha','Beta'],labels:[{label:'usual',ratings:[100,0]}],layout});
+  const restored={weights:{personal:0,cuisine:0,price:0,year:0,yelp:0}};
+  applyLayout(restored,saved.layout,['Alpha','Beta']);
+  for(const field of ['weights','axisPositions','magnetPositions','showMagnets','magnetCount','umap'])assert.deepEqual(restored[field],layout[field],field);
+  assert.deepEqual(restored.itemPositions,{0:{x:1.1,y:.4}});
+  assert.deepEqual(restored.displayPositions,{0:{x:1.1,y:.4},1:{x:.62,y:.44}});
+ }
+});

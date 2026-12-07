@@ -192,6 +192,10 @@ dialog::backdrop { background: #332f3d33; }
 .node.is-active { outline: 2px solid #b9a2cc; z-index: 4; }
 .magnet { position: absolute; transform: translate(-50%, -50%); border: 1px solid #d0bfd9; border-radius: 14px; background: #f6eafbe6; color: #796187; font-size: 10px; min-height: 27px; padding: 4px 9px; cursor: move; touch-action: none; z-index: 1; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .magnet:hover { background: #ffd6ea; border-color: #b982a9; z-index: 5; }
+.axis-endpoint { position: absolute; transform: translate(-50%,-50%); z-index: 3; padding: 4px 9px; min-height: 27px; border: 1px solid #cbc6d2; border-radius: 14px; background: #fff; color: #665e73; font-size: 10px; white-space: nowrap; cursor: grab; touch-action: none; }
+.axis-endpoint:active { cursor: grabbing; }
+.axis-endpoint:hover, .axis-endpoint:focus-visible { background: #f8f6fb; border-color: #9a91af; z-index: 5; }
+
 .magnet small { font-size: 7px; margin-left: 5px; color: #9b7aa5; }
 .magnet { z-index: 3; }
 .label-error { position: absolute; top: 140px; left: 18px; width: min(360px, calc(100% - 36px)); z-index: 5; padding: 10px; border: 1px solid var(--line); background: #fff; font-size: 9px; line-height: 1.7; }

@@ -28,7 +28,9 @@
   return null;
  }
  function compareSnapshot(draft,collectionId){
-  return {collection:collectionId,owner:draft.name,title:`${draft.name}’s map`,items:draft.items,labels:draft.magnets.filter(magnet=>typeof magnet.label==='string'&&magnet.label.trim()).slice(0,100).map(magnet=>({label:magnet.label.trim().slice(0,100),ratings:draft.items.map((_,i)=>Number.isFinite(magnet.ratings?.[i])?Math.max(0,Math.min(100,Math.round(magnet.ratings[i]))):0),inferred:(Array.isArray(magnet.inferred)?magnet.inferred:[]).filter(i=>Number.isInteger(i)&&i>=0&&i<draft.items.length)}))};
+  const labels=draft.magnets.filter(magnet=>typeof magnet.label==='string'&&magnet.label.trim()).slice(0,100).map(magnet=>({label:magnet.label.trim().slice(0,100),ratings:draft.items.map((_,i)=>Number.isFinite(magnet.ratings?.[i])?Math.max(0,Math.min(100,Math.round(magnet.ratings[i]))):0),inferred:(Array.isArray(magnet.inferred)?magnet.inferred:[]).filter(i=>Number.isInteger(i)&&i>=0&&i<draft.items.length)}));
+  const labelVectors=Object.fromEntries(labels.map(entry=>PersonalSimilarity.normalizeLabel(entry.label)).filter(label=>embeddings.has(label)).map(label=>[label,embeddings.get(label)]));
+  return {collection:collectionId,owner:draft.name,title:`${draft.name}’s map`,items:draft.items,labels,labelVectors};
  }
  function percent(value){return `${Math.max(0,Math.min(100,value)).toFixed(1)}%`;}
  function framePreview(items,magnets){
@@ -65,15 +67,17 @@
   if(!draft)return 'sign in and add labels to see similarity';
   if(String(draft.name||'').toLocaleLowerCase()===String(publication.username||'').toLocaleLowerCase())return 'your published map';
   if(!scores.has(publication.id))return 'comparing…';
-  const score=scores.get(publication.id);
-  return score===null?'not enough overlap':`${score}% similar`;
+  const comparison=scores.get(publication.id);
+  if(comparison.semanticReady===false)return 'label meanings unavailable · reopen when loaded';
+  const objects=collectionRegistry.find(entry=>entry.id===browseCollection)?.plural||'objects';
+  return comparison.score===null?'not enough overlap':`${comparison.score}% agreement on shared ${objects}`;
  }
  function pageUrl(publication){const url=new URL('./',location.href);url.searchParams.set('collection',publication.collection);url.searchParams.set('snapshot',publication.id);return url.href;}
  function render(){
   const draft=viewerDraft(browseCollection);
   const canUnpublish=publication=>!!session&&String(publication.username||'').toLocaleLowerCase()===session.name.toLocaleLowerCase()&&!!(tokenFor(publication.id)||publishToken());
   const cards=publications.length?publications.map(publication=>`<article class="community-card"><a href="${esc(pageUrl(publication))}" target="_blank" rel="noopener">${mini(publication)}<h3>${esc(publication.title)}</h3><p>@${esc(publication.username)} · ${publication.labels.length} labels</p><p class="community-score" data-score="${esc(publication.id)}">${esc(similarityText(publication,draft))}</p></a>${canUnpublish(publication)?`<button type="button" class="quiet" data-unpublish="${esc(publication.id)}">unpublish</button>`:''}</article>`).join(''):'<p>No published maps for this collection yet.</p>';
-  dialog.innerHTML=`<div class="panel-heading"><h2>community</h2><button type="button" id="closeCommunity" class="quiet" aria-label="Close community">×</button></div><p>Snapshots of published maps for one collection. Each one opens as its own page.</p><label class="community-collection">collection<select id="communityCollection">${collectionRegistry.map(entry=>`<option value="${esc(entry.id)}" ${entry.id===browseCollection?'selected':''}>${esc(entry.name)}</option>`).join('')}</select></label><p id="communityStatus" role="status"></p><div class="community-grid">${cards}</div>
+  dialog.innerHTML=`<div class="panel-heading"><h2>community</h2><button type="button" id="closeCommunity" class="quiet" aria-label="Close community">×</button></div><p>Snapshots of published maps for one collection. Each one opens as its own page.</p><p class="small-note">Agreement compares similar label meanings and your strengths on the same objects across all labels. A shared theme alone does not imply the same preferences. AI-filled strengths are excluded.</p><label class="community-collection">collection<select id="communityCollection">${collectionRegistry.map(entry=>`<option value="${esc(entry.id)}" ${entry.id===browseCollection?'selected':''}>${esc(entry.name)}</option>`).join('')}</select></label><p id="communityStatus" role="status"></p><div class="community-grid">${cards}</div>
   ${session?`<section class="publish-section"><h3>publish your ${esc(activeCollection.name)} map</h3><p>Publishing saves label strengths, influence sliders, magnet positions, and anything you moved. Later edits stay private until you publish again.</p><form id="publishForm">${publishToken()?`<label>snapshot to update<select id="publicationTarget">${publications.filter(p=>p.collection===activeCollection.id&&String(p.username).toLocaleLowerCase()===session.name.toLocaleLowerCase()).map(p=>`<option value="${esc(p.id)}" ${p.id===ownership().id?'selected':''}>${esc(p.title)} · ${esc(new Date(p.updated).toLocaleString())}</option>`).join('')}</select></label>`:''}<label>collection title<input id="publicationTitle" required maxlength="100" value="${esc(ownership().title||`${session.name}’s ${activeCollection.name}`)}"></label>${ownership().editToken?'<button type="submit" class="primary">update published snapshot</button><button type="button" id="unpublishProfile">unpublish</button>':ownership().restored?'<p class="small-note">Unpublish from the browser that published this map. This browser does not have that publish key, so the public map stays up.</p>':'<button type="submit" class="primary">publish collection</button>'}</form></section>`:'<p>Enter your name and create a label to publish your own map.</p>'}`;
   document.getElementById('closeCommunity').onclick=()=>dialog.close();
   async function removePublished(id){const token=tokenFor(id)||publishToken();await api('/'+id,{method:'DELETE',headers:{Authorization:'Bearer '+token}});try{localStorage.removeItem(tokenKey(id));}catch{/* The public map is already gone. */}if(ownership().id===id)for(const storageKey of ownershipKeys())localStorage.removeItem(storageKey);await load();status('Unpublished. Your map in this browser is still saved.');}
@@ -87,7 +91,7 @@
   try{
    const result=await api('/compare',{method:'POST',body:JSON.stringify({snapshot:compareSnapshot(draft,browseCollection),username:draft.name})});
    if(token!==loadToken)return;
-   scores=new Map(result.comparisons.map(entry=>[entry.id,entry.score]));
+   scores=new Map(result.comparisons.map(entry=>[entry.id,entry]));
    for(const publication of publications){const node=dialog.querySelector(`[data-score="${CSS.escape(publication.id)}"]`);if(node)node.textContent=similarityText(publication,draft);}
   }catch(error){if(token===loadToken)status(error.message);}
  }

@@ -11,10 +11,11 @@ function compare(left,right,vectors=new Map()){
   const similarity=x.label===y.label?1:cosine(vectors.get(x.label),vectors.get(y.label));
   return similarity>=.55?similarity*Math.min(x.strength,y.strength):0;
  })),0);
- let overlap=0,total=0,comparedItems=0;
+ let overlap=0,total=0,comparedItems=0,semanticReady=true;
  for(const id of shared){const a=profiles(left,id),b=profiles(right,id);if(!a.length&&!b.length)continue;
+  if(a.some(x=>b.some(y=>x.label!==y.label&&(!vectors.has(x.label)||!vectors.has(y.label)))))semanticReady=false;
   comparedItems++;overlap+=(matching(a,b)+matching(b,a))/2;total+=(a.reduce((s,x)=>s+x.strength,0)+b.reduce((s,x)=>s+x.strength,0))/2;
  }
- return {score:total?Math.round(100*overlap/total):null,sharedItems:shared.length,comparedItems,method:'Semantic label overlap weighted by personal strengths, on shared objects. AI-filled values excluded.'};
+ return {score:total?Math.round(100*overlap/total):null,sharedItems:shared.length,comparedItems,semanticReady,method:'Semantic label overlap weighted by personal strengths, on shared objects. AI-filled values excluded.'};
 }
 module.exports={compare,normalize};

@@ -31,3 +31,12 @@ test('publication uses signed-in name and rejects oversized payloads',async t=>{
  assert.equal((await request(handler,'GET','?user=Kate%20Chier')).body.publications.length,1);
  assert.equal((await request(handler,'POST','',{...snapshot,username:'kate',title:'x'.repeat(260000)})).status,413);
 });
+test('published arrangements retain magnets, all sliders and item positions across server restarts',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'art-axes-arrangement-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const layout={weights:{personal:23,cuisine:7,price:31,year:64,yelp:18},magnetPositions:{usual:{x:.23,y:.71}},axisPositions:{price:{low:{x:.1,y:.2},high:{x:.8,y:.3}},year:{low:{x:-.1,y:.5},high:{x:1.2,y:.4}},yelp:{low:{x:.2,y:.8},high:{x:.9,y:.7}}},itemPositions:{A:{x:1.1,y:.4}},displayPositions:{A:{x:1.1,y:.4},B:{x:.62,y:.44}},magnetCount:1,showMagnets:false,umap:{nNeighbors:5,minDist:.3,seed:43}};
+ const created=await request(createPublications({directory}),'POST','',{...snapshot,layout});
+ assert.equal(created.status,201);
+ const reopened=await request(createPublications({directory}),'GET','/'+created.body.id);
+ assert.equal(reopened.status,200);
+ for(const field of Object.keys(layout))assert.deepEqual(reopened.body.layout[field],layout[field],field);
+});
