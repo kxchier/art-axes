@@ -254,6 +254,7 @@ function receiveLabels(data) {
     }
     data.labels.forEach((label, i) => embeddings.set(label, data.vectors[i]));
     personalScores.clear();
+    document.dispatchEvent(new Event('label-embeddings-ready'));
     try { localStorage.setItem(EMBEDDING_KEY, JSON.stringify([...embeddings])); } catch { /* In-memory cache still works. */ }
   }
   if (data.id !== activeRequest) return;

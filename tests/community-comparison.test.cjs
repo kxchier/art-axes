@@ -14,3 +14,13 @@ test('community comparison sends draft label embeddings to hosted semantic compa
  assert.equal(compare(current,other,vectors).score,100);
  assert.equal(compare(current,other,vectors).semanticReady,true);
 });
+test('community distinguishes no shared perspective from actual zero agreement',()=>{
+ const source=fs.readFileSync('dist/community.js','utf8');
+ const context={scores:new Map(),session:null,esc:x=>x};
+ vm.createContext(context);
+ vm.runInContext(source.slice(source.indexOf(' function similarityText('),source.indexOf(' function pageUrl('))+'\nthis.text=similarityText;',context);
+ const publication={id:'p',username:'other'},draft={name:'kate'};
+ context.scores.set('p',{score:null,sharedPerspectives:0,semanticReady:true});assert.equal(context.text(publication,draft),'no shared perspectives yet');
+ context.scores.set('p',{score:0,sharedPerspectives:1,semanticReady:true});assert.equal(context.text(publication,draft),'1 shared perspective · 0% agreement');
+ context.scores.set('p',{score:78,sharedPerspectives:2,semanticReady:true});assert.equal(context.text(publication,draft),'2 shared perspectives · 78% agreement');
+});
