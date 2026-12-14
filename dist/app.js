@@ -855,7 +855,7 @@ $('map').onclick = event => {
   if (node) {
     const film = Number(node.dataset.film);
     if(itemMoved&&event.detail!==0)return;
-    if(session.itemPositions[film])showPlacementCorrection(film);
+    showObjectLabels(film);
     if (event.detail === 0 || matchMedia('(hover: none)').matches) pinnedFilm = pinnedFilm === film ? null : film;
     revealConnections(pinnedFilm ?? film);
   }
@@ -1061,6 +1061,11 @@ function endDrag(event) {
     if(itemMoved&&finished.position&&event?.type==='pointerup') {
       commitItemMove(finished.film,finished.from,finished.position,finished.before);
     } else if(itemMoved){mapPositions=null;drawMap();}
+    else if(event?.type==='pointerup') {
+      pinnedFilm=finished.film;
+      showObjectLabels(finished.film);
+      revealConnections(finished.film);
+    }
   }
   const clickedTheme = magnetDrag && !magnetMoved && event?.type === 'pointerup' ? magnetDrag : null;
   if (magnetDrag && magnetMoved) save();
@@ -1152,7 +1157,7 @@ function initCollections() {
   $('magnetCountDescription').textContent = `fewer magnets group labels into broader themes and rearrange the ${activeCollection.plural}.`;
   $('artworkNote').textContent = `select items and label what connects them. a rating of zero adds no connection to that magnet. ${activeCollection.imageWord} controls compare the artwork, not the ${activeCollection.singular} itself.`;
   if(isRestaurant) $('artworkNote').textContent='Name what connects these places to you: study breaks, comfort food, date nights, or anything else. Adjust cuisine, price, year and Yelp influences on the map.';
-  $('hoverHint').textContent = `hover a ${activeCollection.imageWord} for lines / tap on touch`;
+  $('hoverHint').textContent = `hover for connections / click an object for label sliders`;
   $('welcomeCopy').innerHTML = `explore ${activeCollection.name}.<br>select items, add your own labels, and reuse items across connections.`;
   $('welcomeArtwork').innerHTML = films.slice(0,3).map(f=>`<img src="${f.poster}" alt="">`).join('');
   $('map').setAttribute('aria-label', `${activeCollection.singular} relationship map. Pinch to zoom; drag the canvas to move.`);
@@ -1179,6 +1184,24 @@ function commitItemMove(film,from,to,before) {
   if (session.displayPositions) delete session.displayPositions[film];
   mapPositions=null;magnetSignature='';save();render();
   showPlacementCorrection(film,{before,updates});
+}
+function showObjectLabels(film) {
+  const panel=$('placementCorrection');
+  panel.hidden=false;
+  panel.innerHTML=`<div class="panel-heading"><strong>${escapeHTML(films[film].title)} · label strengths</strong><button id="closeObjectLabels" class="quiet" type="button" aria-label="Close label sliders">×</button></div>${session.magnets.length?`<p>${viewingSnapshot?'Saved label strengths.':'Adjust how strongly each label applies. Changes save automatically.'}</p>${session.magnets.map((magnet,i)=>`<label class="object-label-rating"><span class="placement-strength"><span>${escapeHTML(magnet.label)}</span><output>${magnet.ratings[film]||0}</output></span><input data-object-label="${i}" aria-label="${escapeHTML(films[film].title)} connection to ${escapeHTML(magnet.label)}" type="range" min="0" max="100" step="1" value="${magnet.ratings[film]||0}" ${viewingSnapshot?'disabled':''}></label>`).join('')}`:'<p>No labels yet. Select & label items to create your first label.</p>'}`;
+  $('closeObjectLabels').onclick=()=>{panel.hidden=true;};
+  panel.oninput=event=>{
+    const input=event.target;
+    if(viewingSnapshot||input.dataset.objectLabel===undefined)return;
+    const magnet=session.magnets[Number(input.dataset.objectLabel)];
+    if(!magnet)return;
+    MapCorrections.setRating(magnet,film,Number(input.value));
+    input.closest('label').querySelector('output').textContent=magnet.ratings[film];
+    delete session.itemPositions[film];
+    if(session.displayPositions)delete session.displayPositions[film];
+    mapPositions=null;magnetSignature='';
+    refreshPersonalProfiles();save();drawMap(true);
+  };
 }
 function showPlacementCorrection(film, options={}) {
   if(!session.itemPositions[film]&&!Object.hasOwn(options,'before'))return;

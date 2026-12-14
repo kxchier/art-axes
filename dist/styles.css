@@ -432,6 +432,7 @@ html.is-grouping, html.is-grouping body { height: 100%; overflow: hidden; oversc
 .placement-correction p { color: var(--muted); font-size: 10px; line-height: 1.7; }
 .placement-correction .placement-label { color: #796187; margin-top: 8px; }
 .placement-strength { display: flex; justify-content: space-between; font-size: 10px; margin-top: 12px; }
+.object-label-rating { display: block; }
 .placement-correction input[type=range] { width: 100%; padding: 0; accent-color: #a395be; }
 .placement-correction select { width: 100%; margin-top: 8px; }
 .placement-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }

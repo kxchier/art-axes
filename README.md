@@ -17,7 +17,7 @@ Open [localhost:8083](http://localhost:8083).
 
 1. Enter a name and choose a collection from **collection** in the header.
 2. Select any items from the full collection and give them a label. Items stay available to reuse across labels. Labels default to **manual only**: unselected items stay at zero. Choose **fill remaining with AI** in a label’s slider editor to enable estimates using label meaning and similarity to your examples. Switch back to manual only to stop future estimates; existing values remain. Open a saved label to inspect all items; AI-filled values are marked and saving the editor confirms every displayed value, including untouched zeros, and prevents AI from refilling those sliders.
-3. Explore the map. Your themes become draggable magnets. Click a magnet to adjust its associated items with strength sliders, or add other items to that theme.
+3. Explore the map. Your themes become draggable magnets. Click an object to see its strength sliders for every saved label; adjustments save automatically and update the map. Published snapshots show read-only strengths. Click a magnet to adjust its associated items with strength sliders, or add other items to that theme.
 
 The optional **help me** button suggests a selection using precomputed synopsis similarity (cuisine overlap for restaurants). You can change it, try another, or dismiss it; you always supply the label. Selecting items and applying the same label again adds them to that label without removing its other items.
 
